@@ -33,3 +33,10 @@ jobs:
           name: web-build
           path: dist
           retention-days: 3
+      - name: Smoke test the web build in a phone-sized browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node scripts/smoke-web.mjs
+        env:
+          SMOKE_SCREENSHOTS: "1"
