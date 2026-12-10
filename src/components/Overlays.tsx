@@ -3,16 +3,18 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import {
   BOX_COST,
   DUPE_STARDUST,
+  FREE_BOX_COOLDOWN_MS,
   GAME_NAME,
-  MOCHI_COMMON_WEIGHT,
-  MOCHI_RARE_WEIGHT,
+  MOCHI_COLOR_PITY,
+  NEW_FRIEND_BONUS,
   PITY_THRESHOLD,
   RATES,
+  SPARKLE_DUST,
   TIER_LABEL,
   TIERS,
 } from "@/config";
 import { MOCHI_COLORS, creatureById, mochiById } from "@/data/creatures";
-import { canOpenBox, sanitizeName, type Pose } from "@/game/logic";
+import { canOpenBox, rareColorShare, sanitizeName, type Pose } from "@/game/logic";
 import { CreatureArt } from "@/components/CreatureArt";
 import { EnjoyPrompt, FeedbackSheet } from "@/components/FeedbackSheet";
 import { useGame, useType } from "@/state/GameContext";
@@ -209,7 +211,7 @@ function SettingsSheet() {
           <Switch value={game.state.hapticsOn} onValueChange={game.setHaptics} trackColor={{ true: colors.coral, false: "#E4D3C2" }} />
         </View>
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          {GAME_NAME} keeps everything on this device. Rename the game in src/config.ts.
+          {GAME_NAME} keeps everything on this device.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -233,13 +235,15 @@ function SettingsSheet() {
 function RatesSheet() {
   const game = useGame();
   const type = useType();
-  const rareShare = MOCHI_RARE_WEIGHT / (MOCHI_COMMON_WEIGHT * 17 + MOCHI_RARE_WEIGHT * 3);
+  const rareShare = rareColorShare();
+  const repeats = MOCHI_COLOR_PITY - 1;
   return (
     <Scrim onClose={() => game.setOverlay(null)}>
       <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheet}>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>Drop rates</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          A box costs ✦ {BOX_COST}. Every open also sprinkles a little stardust, and a duplicate pays more.
+          A box costs ✦ {BOX_COST}. Every open sprinkles ✦ {SPARKLE_DUST}, a new friend adds ✦ {NEW_FRIEND_BONUS}, and a
+          duplicate adds the amount below. A free box is ready every {Math.round(FREE_BOX_COOLDOWN_MS / 3_600_000)} hours.
         </Text>
         {RATES.map((rate) => (
           <View key={rate.tier} style={styles.rateRow}>
@@ -253,8 +257,10 @@ function RatesSheet() {
           </View>
         ))}
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          After {PITY_THRESHOLD} opens without an Epic or Legendary, the next box promises one. Each Mochi Bun also rolls a
-          color. Rainbow, Midnight, and Sakura are about {Math.round(rareShare * 1000) / 10}% each.
+          An Epic or Legendary is promised at least once every {PITY_THRESHOLD} opens. Each Mochi Bun also rolls a color.
+          Rainbow, Midnight, and Sakura are about {Math.round(rareShare * 1000) / 10}% of Mochi Buns each. If{" "}
+          {repeats === 1 ? "a Mochi Bun brings a color" : `${repeats} Mochi Buns in a row bring colors`} you already have,
+          the next one bakes a new color.
         </Text>
         <Text style={[styles.look, { fontFamily: type.body }]}>Duplicate stardust</Text>
         {TIERS.map((tier) => (
@@ -278,7 +284,7 @@ function ResetSheet() {
       <View style={styles.sheet}>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>Send every friend home?</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          This clears your name, the collection, stardust, pity, and the free-box timer. Handy for testing.
+          This clears your name, the collection, stardust, pity, and the free-box timer. It can't be undone.
         </Text>
         <Pressable style={styles.danger} onPress={game.resetGame}>
           <Text style={[styles.dangerText, { fontFamily: type.strong }]}>Reset</Text>

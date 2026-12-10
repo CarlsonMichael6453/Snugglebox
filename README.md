@@ -38,12 +38,13 @@ For Netlify, [`public/_redirects`](public/_redirects) is copied into `dist` and 
 
 - Tap the box. It shakes, glows in the rarity color, pops, and shows a card with the friend, a one-line description, and a tier badge.
 - Rates are Common 60%, Rare 28%, Epic 10%, Legendary 2%. They are listed in the app.
-- Two looks per friend. Pulling Mochi Bun also rolls a color. Rainbow, Midnight, and Sakura are rarer than the other seventeen colors.
-- Duplicates become stardust, which pays for more boxes (✦ 100). You start with enough for a short session, plus a free box. The next free box is ready four hours later.
-- After 20 pulls with no Epic or Legendary, the next box promises one.
+- Two looks per friend. Pulling Mochi Bun also rolls a color. Rainbow, Midnight, and Sakura are rarer than the other seventeen colors. If two Mochi Buns in a row bring colors you already have, the next one bakes a new color (`MOCHI_COLOR_PITY`).
+- Every open sprinkles ✦ 20, a new friend adds ✦ 60, and duplicates add more by rarity. A box costs ✦ 100. You start with ✦ 1100 plus a free box (about 30 boxes), and the next free box is ready four hours later.
+- On average a box always pays back less than it costs, even when everything is a duplicate, so boxes never become endless. `logic.test.ts` checks this. In simulation, someone who checks in four times a day meets every friend in about two weeks and finishes the album in about five.
+- An Epic or Legendary is promised at least once every 20 opens: after 19 misses in a row, the 20th box is one.
 - The Friends tab is the dex: color art for friends you have met, silhouettes for the rest, pose pips, duplicate counts, and an album percentage. Mochi colors have their own filter.
 - Sound and haptics can be turned off. Haptics use the phone's taptic engine and the browser vibration API when it exists.
-- Progress is stored with AsyncStorage (localStorage on web). Settings includes a reset button for testing.
+- Progress is stored with AsyncStorage (localStorage on web). Settings includes a reset button.
 
 ## Art
 
@@ -66,4 +67,7 @@ Check the pull math with:
 
 ```bash
 npx tsx src/game/logic.test.ts
+npx tsx src/game/playerFeedback.test.ts
 ```
+
+Every push to a branch other than `main`, and every pull request, runs [`.github/workflows/check.yml`](.github/workflows/check.yml): typecheck, both test files, and a web export. It does not deploy.

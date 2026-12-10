@@ -75,7 +75,8 @@ export function canSubmitNote(input: {
   message: string;
   email: string;
 }): boolean {
-  if (input.thumb == null) return false;
+  // A rating is part of feedback. A bug report only needs to say what happened.
+  if (input.kind === "feedback" && input.thumb == null) return false;
   if (optionalEmailError(input.email)) return false;
   if (input.kind === "bug" && input.message.trim().length === 0) return false;
   return true;

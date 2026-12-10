@@ -633,7 +633,7 @@ CREATURES = [
     ("drizzle", "rare", "drizzle"),
     ("bramble-bear", "rare", "bear"),
     ("teacup-owl", "rare", "owlcup"),
-    ("squishmallow-seal", "rare", "seal"),
+    ("roly-seal", "rare", "seal"),
     ("marsh-mellow", "rare", "mallow"),
     ("cloudpaw", "epic", "cloudpaw"),
     ("fennix", "epic", "fox"),

@@ -16,6 +16,18 @@ export type MochiColor = {
 
 export const MOCHI_ID = "mochi-bun";
 
+/**
+ * Old creature ids mapped to their current ids, so saved collections keep the
+ * friend after a rename. Never remove an entry; saves on phones can be old.
+ */
+export const RENAMED_CREATURES: Record<string, string> = {
+  "squishmallow-seal": "roly-seal",
+};
+
+export function currentCreatureId(id: string): string {
+  return RENAMED_CREATURES[id] ?? id;
+}
+
 export const CREATURES: Creature[] = [
   {
     id: "mochi-bun",
@@ -27,7 +39,7 @@ export const CREATURES: Creature[] = [
     id: "pip-the-puffling",
     name: "Pip the Puffling",
     tier: "common",
-    description: "A pocket puffin who practices flying by flapping very seriously.",
+    description: "A puffin chick who practices flying by flapping very seriously.",
   },
   {
     id: "toastie",
@@ -39,7 +51,7 @@ export const CREATURES: Creature[] = [
     id: "hedgy-spud",
     name: "Hedgy Spud",
     tier: "common",
-    description: "A potato hedgehog who sprouts a tiny leaf when something feels right.",
+    description: "A hedgehog who curls into a perfect little potato when things get too exciting.",
   },
   {
     id: "waddlebean",
@@ -63,7 +75,7 @@ export const CREATURES: Creature[] = [
     id: "pancake-the-otter",
     name: "Pancake the Otter",
     tier: "common",
-    description: "A flat little otter who floats like a perfectly golden pancake.",
+    description: "A little otter who floats belly-up and never lets go of their favorite pebble.",
   },
   {
     id: "pom-pom",
@@ -75,13 +87,13 @@ export const CREATURES: Creature[] = [
     id: "snorfle",
     name: "Snorfle",
     tier: "rare",
-    description: "A sleepy puff whose snores come out as tiny polite clouds.",
+    description: "A fluffy piglet whose snorfles come out as tiny puffs of glitter.",
   },
   {
     id: "mossling",
     name: "Mossling",
     tier: "rare",
-    description: "A mossy sprout with a mushroom cap, growing at the speed of naps.",
+    description: "A sleepy sloth in a coat of moss and flowers, growing at the speed of naps.",
   },
   {
     id: "bubbles-the-axolotl",
@@ -93,13 +105,13 @@ export const CREATURES: Creature[] = [
     id: "drizzle",
     name: "Drizzle",
     tier: "rare",
-    description: "A small raincloud who only cries glitter, and only a little.",
+    description: "A duckling with a pet raincloud that only drizzles glitter, and only a little.",
   },
   {
     id: "bramble-bear",
     name: "Bramble Bear",
     tier: "rare",
-    description: "A berry-stained bear who keeps getting tangled in their own scarf.",
+    description: "A berry-stained bear who can't pass a bramble bush without a snack.",
   },
   {
     id: "teacup-owl",
@@ -108,8 +120,8 @@ export const CREATURES: Creature[] = [
     description: "Small enough to nap in a teacup, with eyes like two full moons.",
   },
   {
-    id: "squishmallow-seal",
-    name: "Squishmallow Seal",
+    id: "roly-seal",
+    name: "Roly Seal",
     tier: "rare",
     description: "So round they gave up waddling and took up gentle rolling.",
   },
@@ -117,7 +129,7 @@ export const CREATURES: Creature[] = [
     id: "marsh-mellow",
     name: "Marsh Mellow",
     tier: "rare",
-    description: "A toasted marshmallow camper who lives for one more cozy night.",
+    description: "A very mellow capybara who soaks in a warm spring until every worry floats away.",
   },
   {
     id: "cloudpaw",
@@ -129,7 +141,7 @@ export const CREATURES: Creature[] = [
     id: "fennix",
     name: "Fennix",
     tier: "epic",
-    description: "A little fox with a candleflame tail that never burns a thing.",
+    description: "A little fox whose ears flicker like candleflames but never burn a thing.",
   },
   {
     id: "lumi",
@@ -141,7 +153,7 @@ export const CREATURES: Creature[] = [
     id: "frostfluff",
     name: "Frostfluff",
     tier: "epic",
-    description: "Keeps a private winter in their scarf and shares the sparkle.",
+    description: "A snowy fox kit who leaves tiny snowflakes everywhere they pounce.",
   },
   {
     id: "shroomkin",
@@ -153,7 +165,7 @@ export const CREATURES: Creature[] = [
     id: "glimmerpup",
     name: "Glimmerpup",
     tier: "epic",
-    description: "A puppy with a star on their forehead and very good intentions.",
+    description: "A puppy who leaves a trail of glimmer and has very good intentions.",
   },
   {
     id: "nebby",

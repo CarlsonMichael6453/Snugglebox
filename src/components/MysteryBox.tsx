@@ -16,14 +16,16 @@ const SPARKS = Array.from({ length: 14 }, (_, index) => ({
 export function MysteryBox({
   phase,
   tier,
-  disabled,
+  broke,
   onPress,
 }: {
   phase: Phase;
   tier: Tier | null;
-  disabled: boolean;
+  /** Not enough stardust and no free box. Tapping explains how to get more. */
+  broke: boolean;
   onPress: () => void;
 }) {
+  const busy = phase === "shake" || phase === "pop";
   const bob = useRef(new Animated.Value(0)).current;
   const wobble = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
@@ -102,9 +104,10 @@ export function MysteryBox({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Open the mystery box"
-      accessibilityState={{ disabled: disabled || phase === "shake" || phase === "pop" }}
-      disabled={disabled || phase === "shake" || phase === "pop"}
+      accessibilityLabel={
+        busy ? "Skip the animation" : broke ? "Not enough stardust. Show how to get more" : "Open the mystery box"
+      }
+      accessibilityState={{ busy }}
       onPress={onPress}
       style={styles.hit}
     >

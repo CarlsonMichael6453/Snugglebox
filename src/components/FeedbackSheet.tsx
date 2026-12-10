@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { FEEDBACK_EMAIL, GAME_NAME } from "@/config";
 import { appVersion, currentDeviceLabel, deviceLabel, openFeedbackMail } from "@/game/deviceInfo";
 import {
@@ -66,6 +66,8 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
   const [email, setEmail] = useState("");
   const [device, setDevice] = useState(currentDeviceLabel);
   const [sent, setSent] = useState(false);
+  const [sentBody, setSentBody] = useState("");
+  const [copied, setCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const [mailError, setMailError] = useState(false);
   const version = appVersion();
@@ -87,20 +89,18 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
     if (!canSubmitNote({ kind, thumb, message, email }) || sending) return;
     setSending(true);
     setMailError(false);
-    const url = buildMailto(
-      FEEDBACK_EMAIL,
-      feedbackSubject(kind),
-      feedbackBody({
-        thumb,
-        message,
-        email,
-        version,
-        device: device || currentDeviceLabel() || "unknown",
-      }),
-    );
+    const body = feedbackBody({
+      thumb,
+      message,
+      email,
+      version,
+      device: device || currentDeviceLabel() || "unknown",
+    });
+    const url = buildMailto(FEEDBACK_EMAIL, feedbackSubject(kind), body);
     void openFeedbackMail(url).then(
       () => {
         game.rememberFeedbackSent();
+        setSentBody(`${feedbackSubject(kind)}\n\n${body}`);
         setSent(true);
       },
       () => {
@@ -111,14 +111,38 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
   }
 
   if (sent) {
+    // On the web a mail link can fail silently (a computer with no mail app),
+    // so offer the note on the clipboard and the address to send it to.
+    const canCopy = Platform.OS === "web" && typeof navigator !== "undefined" && Boolean(navigator.clipboard);
     return (
       <Scrim onClose={() => game.setOverlay(null)}>
         <View style={styles.sheet}>
           <Text style={[styles.spark, { fontFamily: type.display }]}>✦</Text>
           <Text style={[styles.title, { fontFamily: type.display }]}>Thank you</Text>
           <Text style={[styles.copy, { fontFamily: type.body }]}>
-            Your mail app has a draft ready. Send it, and the box will be extra snuggly.
+            {Platform.OS === "web"
+              ? "Your mail app should open with the note ready to send. Didn't open? Copy the note and email it to:"
+              : "Your mail app has a draft ready. Send it, and the box will be extra snuggly."}
           </Text>
+          {Platform.OS === "web" ? (
+            <Text selectable style={[styles.address, { fontFamily: type.strong }]}>
+              {FEEDBACK_EMAIL}
+            </Text>
+          ) : null}
+          {canCopy ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void navigator.clipboard.writeText(sentBody).then(
+                  () => setCopied(true),
+                  () => setCopied(false),
+                );
+              }}
+              style={[styles.secondary, styles.copyButton]}
+            >
+              <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>{copied ? "Copied" : "Copy note"}</Text>
+            </Pressable>
+          ) : null}
           <Pressable accessibilityRole="button" onPress={() => game.setOverlay(null)} style={styles.primaryFull}>
             <Text style={[styles.primaryText, { fontFamily: type.display }]}>Close</Text>
           </Pressable>
@@ -142,7 +166,9 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
             onPress={() => setKind("bug")}
           />
         </View>
-        <Text style={[styles.label, { fontFamily: type.body }]}>How does it feel?</Text>
+        <Text style={[styles.label, { fontFamily: type.body }]}>
+          {kind === "bug" ? "How does it feel? (optional)" : "How does it feel?"}
+        </Text>
         <View style={styles.thumbs}>
           <ThumbButton label="Love it" glyph="👍" selected={thumb === "up"} onPress={() => setThumb("up")} />
           <ThumbButton label="Not quite" glyph="👎" selected={thumb === "down"} onPress={() => setThumb("down")} />
@@ -176,7 +202,7 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
           Version {version} and this device are added for you. Sending opens your mail app.
         </Text>
         {mailError ? (
-          <Text style={[styles.error, { fontFamily: type.body }]}>
+          <Text selectable style={[styles.error, { fontFamily: type.body }]}>
             The mail app didn't open. You can write to {FEEDBACK_EMAIL}.
           </Text>
         ) : null}
@@ -344,6 +370,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#F6EFE6",
   },
   secondaryText: { color: colors.ink, fontSize: 16 },
+  address: { color: colors.coralDeep, fontSize: 16, textAlign: "center", marginTop: 8 },
+  copyButton: { flex: 0, marginTop: 14 },
   quiet: { marginTop: 12, paddingVertical: 6, paddingHorizontal: 8 },
   quietText: { color: colors.inkSoft, fontSize: 14 },
   disabled: { opacity: 0.55 },
