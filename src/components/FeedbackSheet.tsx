@@ -138,7 +138,7 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
                   () => setCopied(false),
                 );
               }}
-              style={[styles.secondary, styles.copyButton]}
+              style={styles.copyButton}
             >
               <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>{copied ? "Copied" : "Copy note"}</Text>
             </Pressable>
@@ -371,7 +371,13 @@ const styles = StyleSheet.create({
   },
   secondaryText: { color: colors.ink, fontSize: 16 },
   address: { color: colors.coralDeep, fontSize: 16, textAlign: "center", marginTop: 8 },
-  copyButton: { flex: 0, marginTop: 14 },
+  copyButton: {
+    borderRadius: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "#F6EFE6",
+    marginTop: 14,
+  },
   quiet: { marginTop: 12, paddingVertical: 6, paddingHorizontal: 8 },
   quietText: { color: colors.inkSoft, fontSize: 14 },
   disabled: { opacity: 0.55 },
