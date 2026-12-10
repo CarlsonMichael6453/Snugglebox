@@ -2,6 +2,7 @@ import {
   BOX_COST,
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
+  MOCHI_COLOR_PITY,
   MOCHI_COMMON_WEIGHT,
   MOCHI_RARE_WEIGHT,
   NEW_FRIEND_BONUS,
@@ -12,7 +13,17 @@ import {
   STARTING_STARDUST,
   type Tier,
 } from "@/config";
-import { CREATURES, MOCHI_COLORS, MOCHI_ID, creaturesInTier, mochiById, type MochiColor } from "@/data/creatures";
+import {
+  CREATURES,
+  MOCHI_COLORS,
+  MOCHI_ID,
+  RENAMED_CREATURES,
+  creatureById,
+  creaturesInTier,
+  currentCreatureId,
+  mochiById,
+  type MochiColor,
+} from "@/data/creatures";
 
 export type Pose = 1 | 2;
 
@@ -32,6 +43,8 @@ export type RecentPull = {
 export type GameState = {
   stardust: number;
   pity: number;
+  /** Mochi Buns in a row that brought a color the player already had. */
+  mochiDry: number;
   totalPulls: number;
   lastFreeClaimAt: number | null;
   creatures: Record<string, CreatureProgress>;
@@ -67,6 +80,7 @@ export function initialState(): GameState {
   return {
     stardust: STARTING_STARDUST,
     pity: 0,
+    mochiDry: 0,
     totalPulls: 0,
     lastFreeClaimAt: null,
     creatures: {},
@@ -96,11 +110,23 @@ function asNumber(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+/** Moves progress saved under an old creature id to the friend's current id. */
+function withCurrentIds(value: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...value };
+  for (const [oldId, newId] of Object.entries(RENAMED_CREATURES)) {
+    if (!(oldId in next)) continue;
+    if (!(newId in next)) next[newId] = next[oldId];
+    delete next[oldId];
+  }
+  return next;
+}
+
 function sanitizeCreatures(value: unknown): Record<string, CreatureProgress> {
   if (!value || typeof value !== "object") return {};
+  const saved = withCurrentIds(value as Record<string, unknown>);
   const next: Record<string, CreatureProgress> = {};
   for (const creature of CREATURES) {
-    const entry = (value as Record<string, unknown>)[creature.id];
+    const entry = saved[creature.id];
     if (!entry || typeof entry !== "object") continue;
     const raw = entry as { poses?: unknown; pulls?: unknown };
     const poses = Array.isArray(raw.poses)
@@ -114,6 +140,39 @@ function sanitizeCreatures(value: unknown): Record<string, CreatureProgress> {
     };
   }
   return next;
+}
+
+/** Keeps only "Just met" entries the game can still draw, with renamed friends carried over. */
+function sanitizeRecent(value: unknown): RecentPull[] {
+  if (!Array.isArray(value)) return [];
+  const next: RecentPull[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Partial<RecentPull>;
+    const creature = typeof raw.creatureId === "string" ? creatureById(currentCreatureId(raw.creatureId)) : undefined;
+    if (!creature || (raw.pose !== 1 && raw.pose !== 2)) continue;
+    const color = typeof raw.mochiColorId === "string" ? mochiById(raw.mochiColorId) : undefined;
+    next.push({
+      creatureId: creature.id,
+      pose: raw.pose,
+      tier: creature.tier,
+      mochiColorId: creature.id === MOCHI_ID ? color?.id : undefined,
+      at: asNumber(raw.at, 0),
+    });
+    if (next.length === 12) break;
+  }
+  return next;
+}
+
+/** "New" dots are keyed by creature id, so renamed friends keep theirs. */
+function sanitizeFresh(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((key) => {
+      const [kind, id, ...rest] = key.split(":");
+      return (kind === "c" || kind === "p") && id ? [kind, currentCreatureId(id), ...rest].join(":") : key;
+    });
 }
 
 function sanitizeColors(value: unknown): Record<string, number> {
@@ -133,12 +192,13 @@ export function sanitizeState(raw: unknown): GameState {
   return {
     stardust: Math.max(0, Math.floor(asNumber(saved.stardust, base.stardust))),
     pity: Math.max(0, Math.min(PITY_THRESHOLD, Math.floor(asNumber(saved.pity, 0)))),
+    mochiDry: Math.max(0, Math.min(MOCHI_COLOR_PITY, Math.floor(asNumber(saved.mochiDry, 0)))),
     totalPulls: Math.max(0, Math.floor(asNumber(saved.totalPulls, 0))),
     lastFreeClaimAt: typeof saved.lastFreeClaimAt === "number" ? saved.lastFreeClaimAt : null,
     creatures: sanitizeCreatures(saved.creatures),
     mochiColors: sanitizeColors(saved.mochiColors),
-    recent: Array.isArray(saved.recent) ? saved.recent.slice(0, 12) : [],
-    fresh: Array.isArray(saved.fresh) ? saved.fresh.filter((item): item is string => typeof item === "string") : [],
+    recent: sanitizeRecent(saved.recent),
+    fresh: sanitizeFresh(saved.fresh),
     soundOn: saved.soundOn !== false,
     hapticsOn: saved.hapticsOn !== false,
     playerName: sanitizeName(saved.playerName),
@@ -211,17 +271,34 @@ function tierFromRoll(roll: number): Tier {
   return "legendary";
 }
 
-function pickColor(roll: number): MochiColor {
-  const total = MOCHI_COLORS.reduce(
-    (sum, color) => sum + (color.rare ? MOCHI_RARE_WEIGHT : MOCHI_COMMON_WEIGHT),
-    0,
-  );
+function colorWeight(color: MochiColor): number {
+  return color.rare ? MOCHI_RARE_WEIGHT : MOCHI_COMMON_WEIGHT;
+}
+
+/** Chance that a single Mochi Bun rolls one particular rare color (Rainbow, Midnight, or Sakura). */
+export function rareColorShare(): number {
+  const total = MOCHI_COLORS.reduce((sum, color) => sum + colorWeight(color), 0);
+  return total === 0 ? 0 : MOCHI_RARE_WEIGHT / total;
+}
+
+function pickColor(roll: number, pool: MochiColor[]): MochiColor {
+  const total = pool.reduce((sum, color) => sum + colorWeight(color), 0);
   let cursor = roll * total;
-  for (const color of MOCHI_COLORS) {
-    cursor -= color.rare ? MOCHI_RARE_WEIGHT : MOCHI_COMMON_WEIGHT;
+  for (const color of pool) {
+    cursor -= colorWeight(color);
     if (cursor < 0) return color;
   }
-  return MOCHI_COLORS[MOCHI_COLORS.length - 1];
+  return pool[pool.length - 1];
+}
+
+/**
+ * Rolls a Mochi color. Rare colors stay rare, but after a run of repeats the
+ * oven promises a color the player doesn't have yet.
+ */
+function rollMochiColor(state: GameState, roll: number): MochiColor {
+  const missing = MOCHI_COLORS.filter((color) => (state.mochiColors[color.id] ?? 0) === 0);
+  const promised = missing.length > 0 && state.mochiDry + 1 >= MOCHI_COLOR_PITY;
+  return pickColor(roll, promised ? missing : MOCHI_COLORS);
 }
 
 function headlineFor(input: {
@@ -253,7 +330,7 @@ export function performPull(state: GameState, rng: () => number, now: number): P
   const pool = creaturesInTier(tier);
   const creature = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   const pose: Pose = rng() < 0.5 ? 1 : 2;
-  const mochiColor = creature.id === MOCHI_ID ? pickColor(rng()) : undefined;
+  const mochiColor = creature.id === MOCHI_ID ? rollMochiColor(state, rng()) : undefined;
 
   const previous = state.creatures[creature.id];
   const hadCreature = (previous?.poses.length ?? 0) > 0;
@@ -279,6 +356,7 @@ export function performPull(state: GameState, rng: () => number, now: number): P
     ...state,
     stardust: state.stardust - cost + stardustGained,
     pity: tier === "epic" || tier === "legendary" ? 0 : state.pity + 1,
+    mochiDry: mochiColor ? (hadColor ? Math.min(MOCHI_COLOR_PITY, state.mochiDry + 1) : 0) : state.mochiDry,
     totalPulls: state.totalPulls + 1,
     lastFreeClaimAt: usedFreeBox ? now : state.lastFreeClaimAt,
     creatures: {

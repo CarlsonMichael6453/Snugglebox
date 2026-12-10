@@ -1,5 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
+import { Platform } from "react-native";
 import type { Tier } from "@/config";
 
 const sources = {
@@ -35,9 +36,35 @@ export async function initFeedback(): Promise<void> {
     }
     players = next;
     ready = true;
+    unlockOnFirstTap();
   } catch {
     ready = false;
   }
+}
+
+/**
+ * On the web each sound is its own <audio> element. iPhone Safari only lets an
+ * element play from a timer (the pop and the reveal jingle) if that element has
+ * already played once during a tap. So the first tap anywhere quietly starts
+ * every sound muted, which unlocks them all for the rest of the visit.
+ */
+function unlockOnFirstTap(): void {
+  if (Platform.OS !== "web" || typeof document === "undefined") return;
+  const events = ["touchend", "pointerup", "click", "keydown"] as const;
+  const unlock = () => {
+    if (!players) return;
+    for (const player of Object.values(players)) {
+      if (!player) continue;
+      try {
+        player.muted = true;
+        player.play();
+      } catch {
+        // Nothing to unlock on this browser.
+      }
+    }
+    for (const event of events) document.removeEventListener(event, unlock, true);
+  };
+  for (const event of events) document.addEventListener(event, unlock, true);
 }
 
 export function playSound(name: SoundName, enabled: boolean): void {
@@ -46,7 +73,11 @@ export function playSound(name: SoundName, enabled: boolean): void {
   if (!player) return;
   try {
     void Promise.resolve(player.seekTo(0))
-      .then(() => player.play())
+      .then(() => {
+        // Unmute here, after the seek, in case the first-tap unlock left it muted.
+        player.muted = false;
+        player.play();
+      })
       .catch(() => undefined);
   } catch {
     // Sound is a treat, never a blocker.

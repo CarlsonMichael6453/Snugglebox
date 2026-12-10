@@ -24,24 +24,38 @@ export const PITY_THRESHOLD = 20;
 /** When pity forces a high rarity, this is the chance it is Legendary instead of Epic. */
 export const PITY_LEGENDARY_CHANCE = 0.18;
 
+/**
+ * Economy. A box should always cost a little more than it pays back on average,
+ * even once every friend is a duplicate, or boxes become endless. Today an
+ * all-duplicates box returns about ✦85 for a ✦100 box (see logic.test.ts).
+ * Simulated pace for someone who checks in 4 times a day: ~30 boxes in the
+ * first session, ~4-5 boxes per visit later, every friend in ~2 weeks,
+ * 100% album in ~5 weeks.
+ */
 export const BOX_COST = 100;
-export const STARTING_STARDUST = 800;
+export const STARTING_STARDUST = 1100;
 export const FREE_BOX_COOLDOWN_MS = 4 * 60 * 60 * 1000;
 
 /** A little dust on every open, so the box never feels empty-handed. */
 export const SPARKLE_DUST = 20;
-export const NEW_FRIEND_BONUS = 30;
+export const NEW_FRIEND_BONUS = 60;
 
 export const DUPE_STARDUST: Record<Tier, number> = {
-  common: 55,
-  rare: 120,
-  epic: 320,
-  legendary: 900,
+  common: 25,
+  rare: 70,
+  epic: 175,
+  legendary: 475,
 };
 
 /** Weight of an ordinary Mochi color versus Rainbow, Midnight, and Sakura. */
 export const MOCHI_COMMON_WEIGHT = 12;
 export const MOCHI_RARE_WEIGHT = 3;
+
+/**
+ * Mochi color promise. If this many Mochi Buns minus one in a row bring colors the
+ * player already has, the next Mochi Bun bakes a color they don't have yet.
+ */
+export const MOCHI_COLOR_PITY = 3;
 
 export const TIER_LABEL: Record<Tier, string> = {
   common: "Common",

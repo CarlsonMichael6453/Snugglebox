@@ -101,6 +101,15 @@ assert.equal(
   canSubmitNote({ kind: "feedback", thumb: "up", message: "yay", email: "nope" }),
   false,
 );
+// Bug reports don't need a thumbs up or down.
+assert.equal(
+  canSubmitNote({ kind: "bug", thumb: null, message: "The box froze", email: "" }),
+  true,
+);
+assert.equal(
+  canSubmitNote({ kind: "bug", thumb: null, message: "", email: "" }),
+  false,
+);
 
 const body = feedbackBody({
   thumb: "up",

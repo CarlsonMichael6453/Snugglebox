@@ -40,9 +40,9 @@ export function BoxHome() {
       <MysteryBox
         phase={game.phase}
         tier={game.presentation?.tier ?? null}
-        disabled={game.phase === "idle" && !affordable}
+        broke={!affordable}
         onPress={() => {
-          if (game.phase === "shake" || game.phase === "pop") game.skipAnimation();
+          if (busy) game.skipAnimation();
           else if (!affordable) game.setOverlay({ kind: "rates" });
           else game.openBox();
         }}
@@ -50,17 +50,17 @@ export function BoxHome() {
 
       <Pressable
         accessibilityRole="button"
-        disabled={game.phase === "idle" && !affordable}
-        onPress={() => (game.phase === "shake" || game.phase === "pop" ? game.skipAnimation() : game.openBox())}
-        style={[styles.cta, game.phase === "idle" && !affordable ? styles.ctaDisabled : null, ready && game.phase === "idle" && styles.ctaFree]}
+        disabled={!busy && !affordable}
+        onPress={() => (busy ? game.skipAnimation() : game.openBox())}
+        style={[styles.cta, !busy && !affordable ? styles.ctaDisabled : null, ready && game.phase === "idle" && styles.ctaFree]}
       >
         <Text style={[styles.ctaText, { fontFamily: type.display }]}>
-          {busy ? "Opening…" : game.phase === "shake" || game.phase === "pop" ? "Skip" : ready ? "Open a free box" : affordable ? `Open  ·  ✦ ${BOX_COST}` : `Need ✦ ${BOX_COST}`}
+          {busy ? "Skip" : ready ? "Open a free box" : affordable ? `Open  ·  ✦ ${BOX_COST}` : `Need ✦ ${BOX_COST}`}
         </Text>
       </Pressable>
       <Text style={[styles.helper, { fontFamily: type.body }]}>
         {busy
-          ? "Tap to skip the wiggle."
+          ? "Tap the box or Skip to see your friend now."
           : ready
             ? "This one is on the house."
             : affordable

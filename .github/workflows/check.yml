@@ -1,0 +1,40 @@
+name: Check
+
+# Typecheck, test, and build every branch and pull request. Deploys stay in pages.yml (main only).
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Game logic tests
+        run: npx --yes tsx src/game/logic.test.ts
+      - name: Feedback tests
+        run: npx --yes tsx src/game/playerFeedback.test.ts
+      - name: Web export
+        run: npx expo export -p web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: dist
+          retention-days: 3
+      - name: Smoke test the web build in a phone-sized browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node scripts/smoke-web.mjs
