@@ -38,5 +38,3 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
           node scripts/smoke-web.mjs
-        env:
-          SMOKE_SCREENSHOTS: "1"

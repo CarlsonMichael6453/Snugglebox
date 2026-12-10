@@ -70,4 +70,4 @@ npx tsx src/game/logic.test.ts
 npx tsx src/game/playerFeedback.test.ts
 ```
 
-Every push to a branch other than `main`, and every pull request, runs [`.github/workflows/check.yml`](.github/workflows/check.yml): typecheck, both test files, and a web export. It does not deploy.
+Every push to a branch other than `main`, and every pull request, runs [`.github/workflows/check.yml`](.github/workflows/check.yml): typecheck, both test files, a web export, and a smoke test that clicks through the built site in a phone-sized browser (`scripts/smoke-web.mjs`). It does not deploy.
