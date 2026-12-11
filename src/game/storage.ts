@@ -13,7 +13,16 @@ export async function loadGame(): Promise<{ state: GameState; error: string | nu
     const raw = await AsyncStorage.getItem(SAVE_KEY);
     if (!raw) return { state: sanitizeState(null), error: null };
     const parsed = JSON.parse(raw) as { v?: number; state?: unknown };
-    if (parsed?.v !== 1) return { state: sanitizeState(null), error: null };
+    if (parsed?.v !== 1) {
+      // A save written by a newer build (v > 1) is not silently discarded: it
+      // gets the same message as an unreadable save, and the save gate in
+      // GameContext leaves the stored data untouched until the player acts.
+      const newer = typeof parsed?.v === "number" && parsed.v > 1;
+      return {
+        state: sanitizeState(null),
+        error: newer ? "The saved collection couldn't be read, so this device is starting fresh." : null,
+      };
+    }
     return { state: sanitizeState(parsed.state), error: null };
   } catch {
     return {

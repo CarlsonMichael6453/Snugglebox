@@ -166,7 +166,7 @@ try {
   const dex = await page.locator("body").innerText();
   check(
     "old saves keep the seal as Roly Seal",
-    dex.includes("1/25 friends") && dex.includes("×2") && !/squishmallow/i.test(dex),
+    dex.includes("1/29 friends") && dex.includes("×2") && !/squishmallow/i.test(dex),
   );
   await shot(page, "dex");
 } catch (error) {

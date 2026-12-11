@@ -29,12 +29,23 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== "web") return;
     document.title = GAME_NAME;
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (viewport) {
+      viewport.setAttribute(
+        "content",
+        "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+      );
+    }
     const id = "snugglebox-base";
     if (document.getElementById(id)) return;
     const style = document.createElement("style");
     style.id = id;
     style.textContent =
-      "html,body,#root{height:100%;margin:0;background:#F6EFE4;} body{overflow:hidden;}";
+      "html,body,#root{height:100%;margin:0;background:#F6EFE4;}" +
+      "body{overflow:hidden;overscroll-behavior:none;}" +
+      "*{-webkit-tap-highlight-color:transparent;}" +
+      "#root{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}" +
+      "input,textarea{-webkit-user-select:text;user-select:text;}";
     document.head.appendChild(style);
   }, []);
 

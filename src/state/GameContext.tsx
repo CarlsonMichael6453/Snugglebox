@@ -71,6 +71,10 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   const presentationRef = useRef(presentation);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const feedbackPrefsRef = useRef<FeedbackPrefs | null>(null);
+  // Saving stays off until the load came back clean or the player changes
+  // something, so a failed read can never overwrite a good save with a
+  // fresh state (see loadGame in src/game/storage.ts).
+  const maySaveRef = useRef(false);
   stateRef.current = state;
   phaseRef.current = phase;
   presentationRef.current = presentation;
@@ -88,6 +92,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       feedbackPrefsRef.current = prefs;
       setState(loaded.state);
       setSaveError(loaded.error);
+      maySaveRef.current = loaded.error == null;
       setReady(true);
     });
     const clock = setInterval(() => setNow(Date.now()), 1000);
@@ -99,7 +104,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   }, [clearTimers]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !maySaveRef.current) return;
     const handle = setTimeout(() => {
       void saveGame(stateRef.current).catch(() => undefined);
     }, 180);
@@ -122,6 +127,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
 
   const openBox = useCallback(() => {
     if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    maySaveRef.current = true;
     const outcome = performPull(stateRef.current, Math.random, Date.now());
     if (!outcome) {
       playSound("ui", stateRef.current.soundOn);
@@ -190,11 +196,13 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   }, [clearTimers, openBox]);
 
   const setSound = useCallback((on: boolean) => {
+    maySaveRef.current = true;
     setState((current) => ({ ...current, soundOn: on }));
     if (on) playSound("ui", true);
   }, []);
 
   const setHaptics = useCallback((on: boolean) => {
+    maySaveRef.current = true;
     setState((current) => ({ ...current, hapticsOn: on }));
     if (on) void buzz("selection", true);
   }, []);
@@ -202,11 +210,13 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   const setPlayerName = useCallback((name: string) => {
     const clean = sanitizeName(name);
     if (!clean) return;
+    maySaveRef.current = true;
     setState((current) => ({ ...current, playerName: clean }));
     playSound("ui", stateRef.current.soundOn);
   }, []);
 
   const resetGame = useCallback(() => {
+    maySaveRef.current = true;
     clearTimers();
     phaseRef.current = "idle";
     setPhase("idle");
@@ -229,6 +239,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   }, [persistFeedbackPrefs]);
 
   const markSeen = useCallback((creatureId?: string, colorId?: string) => {
+    maySaveRef.current = true;
     const keys = [
       creatureId ? `c:${creatureId}` : "",
       creatureId ? `p:${creatureId}:1` : "",

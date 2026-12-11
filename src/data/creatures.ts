@@ -84,6 +84,18 @@ export const CREATURES: Creature[] = [
     description: "A living yarn ball who unravels when excited and rewinds when calm.",
   },
   {
+    id: "button",
+    name: "Button",
+    tier: "common",
+    description: "A round little lamb in a too-big cardigan who counts hugs instead of sheep.",
+  },
+  {
+    id: "crumble",
+    name: "Crumble",
+    tier: "common",
+    description: "A biscuit-brown kitten who leaves a trail of crumbs and absolutely no regrets.",
+  },
+  {
     id: "snorfle",
     name: "Snorfle",
     tier: "rare",
@@ -132,6 +144,12 @@ export const CREATURES: Creature[] = [
     description: "A very mellow capybara who soaks in a warm spring until every worry floats away.",
   },
   {
+    id: "guppy",
+    name: "Guppy",
+    tier: "rare",
+    description: "A tiny goldfish in a bubble helmet, exploring the whole wide puddle.",
+  },
+  {
     id: "cloudpaw",
     name: "Cloudpaw",
     tier: "epic",
@@ -166,6 +184,12 @@ export const CREATURES: Creature[] = [
     name: "Glimmerpup",
     tier: "epic",
     description: "A puppy who leaves a trail of glimmer and has very good intentions.",
+  },
+  {
+    id: "velveteen",
+    name: "Velveteen",
+    tier: "epic",
+    description: "A velvet bunny so soft that dust motes land on her just to rest.",
   },
   {
     id: "nebby",

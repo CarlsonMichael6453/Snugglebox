@@ -185,7 +185,7 @@ function SettingsSheet() {
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          maxLength={20}
+          maxLength={40}
           placeholder="Your name"
           placeholderTextColor="#C4A894"
           autoCapitalize="words"
@@ -197,7 +197,10 @@ function SettingsSheet() {
         <Pressable
           accessibilityRole="button"
           disabled={!canSave}
-          onPress={() => game.setPlayerName(draft)}
+          onPress={() => {
+            game.setPlayerName(draft);
+            game.setOverlay(null);
+          }}
           style={[styles.nameSave, !canSave && styles.ctaOff]}
         >
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Save name</Text>

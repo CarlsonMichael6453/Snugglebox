@@ -70,7 +70,7 @@ export function WelcomeScreen() {
               if (hint) setHint(null);
             }}
             onSubmitEditing={submit}
-            maxLength={20}
+            maxLength={40}
             placeholder="Your name"
             placeholderTextColor="#C4A894"
             autoCapitalize="words"

@@ -328,7 +328,8 @@ export function performPull(state: GameState, rng: () => number, now: number): P
   }
 
   const pool = creaturesInTier(tier);
-  const creature = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+  const source = pool.length > 0 ? pool : CREATURES;
+  const creature = source[Math.min(source.length - 1, Math.floor(rng() * source.length))];
   const pose: Pose = rng() < 0.5 ? 1 : 2;
   const mochiColor = creature.id === MOCHI_ID ? rollMochiColor(state, rng()) : undefined;
 
