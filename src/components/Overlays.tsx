@@ -26,12 +26,16 @@ import {
   SNUGGLE_DUST,
   SNUGGLES_PER_DAY,
   SPARKLE_DUST,
+  SPECIAL_VARIANT_NAME,
   TIER_LABEL,
   TIERS,
 } from "@/config";
 import { MOCHI_COLORS, creatureById, mochiById } from "@/data/creatures";
+import { PAL_VARIANTS, variantById } from "@/data/variants";
+import { glimmerKeyFor } from "@/game/collectibles";
+import { GlimmerBadge } from "@/components/GlimmerAura";
 import { ACCESSORIES, SHOP_ACCESSORIES, accessoryUnlocked, isShopAccessory } from "@/game/accessories";
-import { clampName, openTerms, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
+import { clampName, glimmerVisible, openTerms, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
 import { shareCardNote, sharePalCard } from "@/game/shareCard";
 import { canBuzz } from "@/game/share";
 import { CuteIcon } from "@/components/CuteIcon";
@@ -91,6 +95,9 @@ function RevealCard() {
   if (!card) return null;
   const creature = creatureById(card.creatureId);
   const color = card.mochiColorId ? mochiById(card.mochiColorId) : undefined;
+  const flavor = card.variantId ? variantById(card.creatureId, card.variantId) : undefined;
+  const flavorArt = flavor && !flavor.classic ? flavor.art : undefined;
+  const flavorLabel = color?.name ?? flavor?.name;
   const style = tierStyle[card.tier];
   const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
   const terms = openTerms(game.state, game.now);
@@ -106,7 +113,12 @@ function RevealCard() {
       mochiColorId: card.mochiColorId,
       tier: card.tier,
       name: creature?.name ?? "Friend",
-      look: card.mochiColorId ? `${color?.name ?? "Mochi"} · look ${card.pose}` : `Look ${card.pose} of 2`,
+      look: [
+        card.glimmer ? `✨ ${SPECIAL_VARIANT_NAME}` : "",
+        flavorLabel ?? `Look ${card.pose} of 2`,
+      ].filter(Boolean).join(" · "),
+      variantArt: flavorArt,
+      glimmer: card.glimmer,
       owner: game.state.playerName,
       accessoryId: game.state.accessories[card.creatureId],
     }).then((result) => setShareNote(shareCardNote(result)));
@@ -126,15 +138,18 @@ function RevealCard() {
             creatureId={card.creatureId}
             pose={card.pose}
             colorId={card.mochiColorId}
+            variantArt={flavorArt}
+            glimmer={card.glimmer}
             accessoryId={game.state.accessories[card.creatureId]}
             style={styles.revealArtFill}
           />
         </LinearGradient>
+        {card.glimmer ? <GlimmerBadge /> : null}
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
-        {color ? <Text style={[styles.colorName, { fontFamily: type.strong }]}>{color.name}{color.rare ? "  ✦" : ""}</Text> : null}
+        {flavorLabel ? <Text style={[styles.colorName, { fontFamily: type.strong }]}>{flavorLabel}{color?.rare ? "  ✦" : ""}</Text> : null}
         <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
         <Text style={[styles.look, { fontFamily: type.body }]}>
-          {card.mochiColorId ? `Look ${card.pose} saved in the dex` : `Look ${card.pose} of 2`}
+          {flavorLabel ? flavorLabel : `Look ${card.pose} of 2`}
         </Text>
         <View style={[styles.banner, { backgroundColor: duplicate ? "#FFF4D2" : "#E7F2E6" }]}>
           <Text style={[styles.bannerText, { fontFamily: type.strong, color: duplicate ? "#8A5A00" : "#3E6B4A" }]}>
@@ -164,6 +179,60 @@ function RevealCard() {
   );
 }
 
+function FlavorRow({ creatureId }: { creatureId: string }) {
+  const game = useGame();
+  const type = useType();
+  const flavors = PAL_VARIANTS[creatureId] ?? [];
+  if (flavors.length === 0) return null;
+  const ownedFocus = flavors.find((item) => item.id === game.state.focus[creatureId] && (game.state.variants[creatureId]?.[item.id] ?? 0) > 0)
+    ?? flavors.find((item) => (game.state.variants[creatureId]?.[item.id] ?? 0) > 0);
+  const sparkKey = glimmerKeyFor(creatureId, ownedFocus?.id);
+  const canSpark = game.state.glimmers.includes(sparkKey);
+  const regular = !glimmerVisible(game.state, sparkKey);
+  return (
+    <View style={styles.flavorBlock}>
+      <View style={styles.poseRow}>
+        {flavors.map((flavor) => {
+          const owned = (game.state.variants[creatureId]?.[flavor.id] ?? 0) > 0;
+          const on = ownedFocus?.id === flavor.id;
+          return (
+            <Pressable
+              key={flavor.id}
+              accessibilityRole="button"
+              disabled={!owned}
+              onPress={() => game.focusFlavor(creatureId, flavor.id)}
+              style={[styles.poseButton, on && styles.poseButtonOn, !owned && styles.accessoryLocked]}
+            >
+              <Text style={[styles.poseText, { fontFamily: type.body }]}>
+                {flavor.name}
+                {owned ? "" : " · hidden"}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {canSpark ? (
+        <View style={styles.poseRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => game.showRegular(sparkKey, false)}
+            style={[styles.poseButton, !regular && styles.poseButtonOn]}
+          >
+            <Text style={[styles.poseText, { fontFamily: type.body }]}>✨ {SPECIAL_VARIANT_NAME}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => game.showRegular(sparkKey, true)}
+            style={[styles.poseButton, regular && styles.poseButtonOn]}
+          >
+            <Text style={[styles.poseText, { fontFamily: type.body }]}>Regular</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function DetailSheet({ creatureId }: { creatureId: string }) {
   const game = useGame();
   const type = useType();
@@ -175,6 +244,12 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
   const squish = useRef(new Animated.Value(1)).current;
   if (!creature || !progress) return null;
   const owned = progress.poses.includes(pose);
+  const flavors = PAL_VARIANTS[creature.id] ?? [];
+  const focused = flavors.find((item) => item.id === game.state.focus[creature.id] && (game.state.variants[creature.id]?.[item.id] ?? 0) > 0)
+    ?? flavors.find((item) => (game.state.variants[creature.id]?.[item.id] ?? 0) > 0);
+  const flavorArt = focused && !focused.classic ? focused.art : undefined;
+  const sparkKey = focused ? glimmerKeyFor(creature.id, focused.id) : glimmerKeyFor(creature.id);
+  const sparkling = glimmerVisible(game.state, sparkKey);
   const palette = tierStyle[creature.tier];
   const left = snugglesLeft(game.state, game.now);
 
@@ -199,10 +274,13 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
             <PalArt
               creatureId={creature.id}
               pose={pose}
-              locked={!owned}
+              variantArt={flavorArt}
+              glimmer={sparkling}
+              locked={!owned && !focused}
               accessoryId={game.state.accessories[creature.id]}
               style={styles.detailArt}
             />
+            {sparkling ? <GlimmerBadge /> : null}
           </LinearGradient>
         </Animated.View>
         <View style={styles.hearts}>
@@ -234,6 +312,7 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
             );
           })}
         </View>
+        <FlavorRow creatureId={creature.id} />
         <View style={styles.poseRow}>
           {([1, 2] as Pose[]).map((look) => (
             <Pressable
@@ -615,7 +694,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   dangerText: { color: "#8E3A4A", fontSize: 16 },
-  poseRow: { flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 8 },
+  poseRow: { flexDirection: "row", gap: 8, justifyContent: "center", marginTop: 8, flexWrap: "wrap" },
+  flavorBlock: { marginTop: 4 },
   poseButton: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#F6EFE6" },
   poseButtonOn: { backgroundColor: "#F8D0D8" },
   poseText: { color: colors.ink, fontSize: 13 },

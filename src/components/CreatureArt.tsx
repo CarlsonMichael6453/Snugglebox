@@ -6,12 +6,15 @@ export function CreatureArt({
   creatureId,
   pose = 1,
   colorId,
+  variantArt,
   locked = false,
   style,
 }: {
   creatureId?: string;
   pose?: Pose;
   colorId?: string;
+  /** A mini-set flavor sprite. Classic looks keep using the pose art. */
+  variantArt?: string;
   locked?: boolean;
   style?: StyleProp<ImageStyle>;
 }) {
@@ -19,11 +22,13 @@ export function CreatureArt({
     ? locked
       ? silhouettes.mochi
       : mochiArt[colorId]
-    : creatureId
-      ? locked
-        ? silhouettes[`${creatureId}-${pose}`]
-        : creatureArt[`${creatureId}-${pose}`]
-      : undefined;
+    : variantArt && !locked
+      ? creatureArt[variantArt]
+      : creatureId
+        ? locked
+          ? silhouettes[`${creatureId}-${pose}`]
+          : creatureArt[`${creatureId}-${pose}`]
+        : undefined;
 
   if (!source) return null;
   return <Image source={source} style={style} resizeMode="contain" accessibilityIgnoresInvertColors />;

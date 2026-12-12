@@ -26,10 +26,18 @@ export type RoomId = (typeof ROOM_THEMES)[number]["id"];
 export const BONUS_BOX_CAP = 3;
 export const BONUS_COUNTDOWN_MS = 2000;
 
+/** A flavor the player already met the pal for. Commons (Mochi, Toastie) are ✦120; rares are ✦150. */
+export const VARIANT_CRAFT_COST: Record<Tier, number> = {
+  common: 120,
+  rare: 150,
+  epic: 150,
+  legendary: 150,
+};
+
 export const STARDUST_PACKS = [
-  { dust: 500, price: "$0.99" },
-  { dust: 1500, price: "$2.49" },
-  { dust: 3000, price: "$4.99" },
+  { dust: 600, price: "$0.99" },
+  { dust: 3500, price: "$4.99" },
+  { dust: 8000, price: "$9.99" },
 ] as const;
 
 export function roomById(id: string | undefined) {

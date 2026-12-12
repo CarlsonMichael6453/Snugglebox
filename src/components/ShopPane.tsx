@@ -1,13 +1,72 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { TIERS, TIER_LABEL } from "@/config";
-import { CREATURES } from "@/data/creatures";
+import { CREATURES, MOCHI_COLORS, MOCHI_ID } from "@/data/creatures";
+import { PAL_VARIANTS } from "@/data/variants";
+import { VARIANT_CRAFT_COST } from "@/game/shop";
 import { SHOP_ACCESSORIES } from "@/game/accessories";
 import { bonusBoxesLeft } from "@/game/logic";
 import { BONUS_BOX_CAP, CRAFT_COST, ROOM_THEMES, STARDUST_PACKS } from "@/game/shop";
 import { PalArt } from "@/components/PalArt";
 import { useGame, useType } from "@/state/GameContext";
 import { chocolate, colors, sticker, tierStyle } from "@/theme";
+
+function MissingFlavors() {
+  const game = useGame();
+  const type = useType();
+  const rows: { key: string; creatureId: string; variantId: string; title: string; cost: number }[] = [];
+  for (const creature of CREATURES) {
+    if ((game.state.creatures[creature.id]?.poses.length ?? 0) === 0) continue;
+    if (creature.id === MOCHI_ID) {
+      for (const color of MOCHI_COLORS) {
+        if ((game.state.mochiColors[color.id] ?? 0) > 0) continue;
+        rows.push({
+          key: `${creature.id}:${color.id}`,
+          creatureId: creature.id,
+          variantId: color.id,
+          title: `${creature.name} · ${color.name}`,
+          cost: VARIANT_CRAFT_COST.common,
+        });
+      }
+      continue;
+    }
+    for (const flavor of PAL_VARIANTS[creature.id] ?? []) {
+      if ((game.state.variants[creature.id]?.[flavor.id] ?? 0) > 0) continue;
+      rows.push({
+        key: `${creature.id}:${flavor.id}`,
+        creatureId: creature.id,
+        variantId: flavor.id,
+        title: `${creature.name} · ${flavor.name}`,
+        cost: VARIANT_CRAFT_COST[creature.tier],
+      });
+    }
+  }
+  if (rows.length === 0) {
+    return <Text style={[styles.copy, { fontFamily: type.body }]}>Meet a pal with flavors, then the missing ones show up here.</Text>;
+  }
+  return (
+    <>
+      {rows.map((row) => {
+        const affordable = game.state.stardust >= row.cost;
+        return (
+          <View key={row.key} style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowName, { fontFamily: type.strong }]}>{row.title}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!affordable}
+              onPress={() => game.craftFlavor(row.creatureId, row.variantId)}
+              style={[styles.buy, !affordable && styles.buyOff]}
+            >
+              <Text style={[styles.buyText, { fontFamily: type.strong }]}>{`✦${row.cost}`}</Text>
+            </Pressable>
+          </View>
+        );
+      })}
+    </>
+  );
+}
 
 export function ShopPane() {
   const game = useGame();
@@ -84,6 +143,12 @@ export function ShopPane() {
           </View>
         );
       })}
+
+      <Text style={[styles.section, { fontFamily: type.display }]}>Missing flavors</Text>
+      <Text style={[styles.copy, { fontFamily: type.body }]}>
+        Once you have met a pal, craft a color or flavor you still need. Common flavors are ✦{VARIANT_CRAFT_COST.common}, rare flavors are ✦{VARIANT_CRAFT_COST.rare}.
+      </Text>
+      <MissingFlavors />
 
       <Text style={[styles.section, { fontFamily: type.display }]}>Room themes & accessories</Text>
       <Text style={[styles.tag, { fontFamily: type.body }]}>Also lovely as $0.99–$1.99 cosmetic packs on mobile.</Text>

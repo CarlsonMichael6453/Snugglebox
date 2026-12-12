@@ -17,6 +17,8 @@ export type PalCardInput = {
   look: string;
   owner: string;
   accessoryId?: string;
+  variantArt?: string;
+  glimmer?: boolean;
 };
 
 function absolutize(uri: string): string {
@@ -41,6 +43,7 @@ export function assetUri(source: ImageSourcePropType | undefined): string | null
 
 function cardSource(input: PalCardInput): ImageSourcePropType | undefined {
   if (input.mochiColorId) return mochiArt[input.mochiColorId];
+  if (input.variantArt) return creatureArt[input.variantArt];
   return creatureArt[`${input.creatureId}-${input.pose}`];
 }
 
@@ -160,6 +163,12 @@ async function drawCard(input: PalCardInput): Promise<HTMLCanvasElement | null> 
   ctx.fillStyle = palette.fg;
   ctx.fillText(badge, canvas.width / 2, 756);
 
+  if (input.glimmer) {
+    sparkle(ctx, 180, 250, 16, "#FFFFFF");
+    sparkle(ctx, 540, 220, 12, "#FFE27A");
+    sparkle(ctx, 160, 520, 10, "#FFB6D9");
+    sparkle(ctx, 560, 500, 14, "#B7F0FF");
+  }
   ctx.fillStyle = "#8D6B55";
   ctx.font = "700 28px Nunito_700Bold, Nunito, sans-serif";
   ctx.fillText(input.look, canvas.width / 2, 820);

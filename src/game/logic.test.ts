@@ -15,7 +15,8 @@ import {
 } from "../config.ts";
 import { CREATURES, MOCHI_COLORS, MOCHI_ID, creatureById } from "../data/creatures.ts";
 import { ACCESSORIES, BOND_MAX, accessoryUnlocked, shelfLimit } from "./accessories.ts";
-import { CLASSIC_MOCHI_ID, CRAFT_COST, ROOM_THEMES } from "./shop.ts";
+import { ALBUM_TOTAL, albumSlots } from "./collectibles.ts";
+import { CLASSIC_MOCHI_ID, CRAFT_COST, ROOM_THEMES, VARIANT_CRAFT_COST } from "./shop.ts";
 import { BAKERY_POOL, BOXES, STARLIGHT_POOL, boxById, duplicateReturn } from "./boxes.ts";
 import {
   GOALS,
@@ -30,6 +31,8 @@ import {
   canOpenBox,
   cooldownMs,
   craftPal,
+  craftVariant,
+  daysToFinishAlbum,
   clampName,
   claimGift,
   claimGoal,
@@ -78,8 +81,9 @@ function zeros(): () => number {
   return () => 0;
 }
 
-let state = initialState();
-assert.equal(canOpenBox(state, 1_000), true);
+assert.equal(canOpenBox(initialState(), 1_000), true);
+// The color promise is about pity, not about whether the wallet can pay for nineteen boxes.
+let state = { ...initialState(), stardust: 10_000 };
 
 // With every roll at zero the box keeps giving a common Mochi Bun. The color roll
 // says Vanilla, but every MOCHI_COLOR_PITY-th Mochi in a row of repeats is a new color.
@@ -303,23 +307,27 @@ assert.equal(goalReached(everyFriend, withFriends(CREATURES.length)), true);
 function withAlbum(stickers: number): GameState {
   const creatures: GameState["creatures"] = {};
   const mochiColors: GameState["mochiColors"] = {};
+  const variants: GameState["variants"] = {};
   let left = stickers;
-  for (const creature of CREATURES) {
+  for (const slot of albumSlots()) {
     if (left <= 0) break;
-    const poses: Pose[] = left >= 2 ? [1, 2] : [1];
-    creatures[creature.id] = { poses, pulls: poses.length };
-    left -= poses.length;
-  }
-  for (const color of MOCHI_COLORS) {
-    if (left <= 0) break;
-    mochiColors[color.id] = 1;
+    if (slot.kind === "pal") {
+      creatures[slot.creatureId] = { poses: [1], pulls: 1 };
+    } else if (slot.kind === "mochi") {
+      mochiColors[slot.colorId] = 1;
+      creatures[MOCHI_ID] = creatures[MOCHI_ID] ?? { poses: [1], pulls: 1 };
+    } else {
+      variants[slot.creatureId] = { ...variants[slot.creatureId], [slot.variantId]: 1 };
+      creatures[slot.creatureId] = creatures[slot.creatureId] ?? { poses: [1], pulls: 1 };
+    }
     left -= 1;
   }
   assert.equal(left, 0, "the album is not that big");
-  return { ...initialState(), creatures, mochiColors };
+  return { ...initialState(), creatures, mochiColors, variants };
 }
 const albumTotal = albumStats(initialState()).albumTotal;
-assert.equal(albumTotal, CREATURES.length * 2 + MOCHI_COLORS.length);
+assert.equal(albumTotal, 62);
+assert.equal(albumTotal, ALBUM_TOTAL);
 for (const percent of [25, 50, 75, 100]) {
   const goal = goalById(`album-${percent}`);
   assert.ok(goal, `album-${percent} goal is missing`);
@@ -413,6 +421,8 @@ assert.equal(back.state.lastGiftDay, dayKey(morning));
 assert.deepEqual(back.state.goalsClaimed, ["friends-5", "boxes-10"]);
 assert.deepEqual(back.state.creatures, traveller.creatures);
 assert.deepEqual(back.state.mochiColors, traveller.mochiColors);
+assert.deepEqual(back.state.variants, traveller.variants);
+assert.deepEqual(back.state.glimmers, traveller.glimmers);
 assert.deepEqual(albumStats(back.state), albumStats(traveller));
 assert.equal(back.state.soundOn, true, "sound, music and haptics are not part of a code");
 assert.equal(back.state.musicOn, false);
@@ -738,5 +748,69 @@ assert.equal(migratedShop.cozyPass, false);
 assert.deepEqual(migratedShop.cosmetics, []);
 assert.deepEqual(migratedShop.rooms, []);
 assert.deepEqual(sanitizeState({ cosmetics: ["flower-crown", "nope"] }).cosmetics, ["flower-crown"]);
+
+// Old saves keep the pal, and Classic is filled in so the flavor they already had stays unlocked.
+const vintagePal = sanitizeState({
+  stardust: 80,
+  creatures: {
+    sorbet: { poses: [1], pulls: 2 },
+    toastie: { poses: [1, 2], pulls: 3 },
+    "marsh-mellow": { poses: [2], pulls: 1 },
+  },
+  mochiColors: { vanilla: 2, sakura: 1 },
+});
+assert.equal(vintagePal.variants.sorbet?.classic, 1);
+assert.equal(vintagePal.variants.toastie?.classic, 1);
+assert.equal(vintagePal.variants["marsh-mellow"]?.classic, 1);
+assert.equal(vintagePal.mochiColors.vanilla, 2);
+assert.equal(vintagePal.mochiColors.sakura, 1);
+assert.deepEqual(vintagePal.glimmers, []);
+const mangoOnly = sanitizeState({
+  creatures: { sorbet: { poses: [1], pulls: 1 } },
+  variants: { sorbet: { mango: 2 } },
+});
+assert.equal(mangoOnly.variants.sorbet?.mango, 2);
+assert.equal(mangoOnly.variants.sorbet?.classic, undefined);
+
+const craftedSorbet = craftPal({ ...initialState(), stardust: 800 }, "sorbet", morning);
+assert.ok(craftedSorbet);
+assert.equal(craftedSorbet.presentation.variantId, "classic");
+const mango = craftVariant(craftedSorbet.state, "sorbet", "mango", morning);
+assert.ok(mango);
+assert.equal(mango.state.variants.sorbet?.mango, 1);
+assert.equal(mango.state.stardust, 800 - CRAFT_COST.rare - VARIANT_CRAFT_COST.rare);
+assert.equal(craftVariant(mango.state, "sorbet", "mango", morning), null, "a flavor is crafted once");
+assert.equal(craftVariant({ ...initialState(), stardust: 800 }, "toastie", "cinnamon", morning), null, "meet the pal before a flavor");
+const toasted = craftPal({ ...initialState(), stardust: VARIANT_CRAFT_COST.common + CRAFT_COST.common }, "toastie", morning);
+assert.ok(toasted);
+const cinnamon = craftVariant(toasted.state, "toastie", "cinnamon", morning);
+assert.ok(cinnamon);
+assert.equal(cinnamon.state.stardust, 0);
+
+let glimmerCalls = 0;
+const glimmerOn = performPull(initialState(), () => {
+  glimmerCalls += 1;
+  return glimmerCalls === 5 ? 0.049 : 0;
+}, morning);
+assert.ok(glimmerOn);
+assert.equal(glimmerOn.presentation.glimmer, true);
+assert.equal(glimmerOn.presentation.isNewGlimmer, true);
+assert.equal(glimmerOn.state.glimmers.length, 1);
+glimmerCalls = 0;
+const glimmerOff = performPull(initialState(), () => {
+  glimmerCalls += 1;
+  return glimmerCalls === 5 ? 0.05 : 0;
+}, morning);
+assert.ok(glimmerOff);
+assert.equal(glimmerOff.presentation.glimmer, false);
+assert.deepEqual(glimmerOff.state.glimmers, []);
+
+const pace: number[] = [];
+for (let seed = 1; seed <= 24; seed += 1) pace.push(daysToFinishAlbum(seed));
+const paceAverage = pace.reduce((sum, day) => sum + day, 0) / pace.length;
+assert.ok(
+  paceAverage >= 26 && paceAverage <= 34,
+  `a steady player finishes the 62 collectibles in ${paceAverage.toFixed(1)} days; keep that near 30`,
+);
 
 console.log("logic ok", counts);

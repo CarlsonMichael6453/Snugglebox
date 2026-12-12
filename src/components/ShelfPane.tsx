@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { CREATURES } from "@/data/creatures";
+import { PAL_VARIANTS, variantById } from "@/data/variants";
+import { glimmerKeyFor } from "@/game/collectibles";
+import { glimmerVisible } from "@/game/logic";
 import { shelfLimit } from "@/game/accessories";
 import { ROOM_THEMES } from "@/game/shop";
 import type { Pose } from "@/game/logic";
@@ -80,11 +83,15 @@ export function ShelfPane() {
                   {game.state.shelf.map((id) => {
                     const progress = game.state.creatures[id];
                     const pose: Pose = progress?.poses.includes(1) ? 1 : 2;
+                    const flavor = couchFlavor(id, game.state.focus[id], game.state.variants[id]);
+                    const sparkKey = flavor ? glimmerKeyFor(id, flavor.id) : glimmerKeyFor(id);
                     return (
                       <ShelfPal
                         key={id}
                         creatureId={id}
                         pose={pose}
+                        variantArt={flavor && !flavor.classic ? flavor.art : undefined}
+                        glimmer={glimmerVisible(game.state, sparkKey)}
                         accessoryId={game.state.accessories[id]}
                         onPress={() => {
                           game.chirp();
@@ -117,25 +124,32 @@ export function ShelfPane() {
           {owned.map((creature) => {
             const on = game.state.shelf.includes(creature.id);
             const pose: Pose = game.state.creatures[creature.id]?.poses.includes(1) ? 1 : 2;
+            const flavors = PAL_VARIANTS[creature.id] ?? [];
+            const sitting = couchFlavor(creature.id, game.state.focus[creature.id], game.state.variants[creature.id]);
             return (
-              <Pressable
+              <View
                 key={creature.id}
-                accessibilityRole="button"
-                accessibilityLabel={on ? `Take ${creature.name} off the shelf` : `Put ${creature.name} on the shelf`}
-                onPress={() => {
-                  if (!on && full) {
-                    setNote("The couch is full. Tap a pal here to make room.");
-                    game.tap();
-                    return;
-                  }
-                  setNote(null);
-                  game.toggleShelf(creature.id);
-                }}
                 style={[styles.pick, on && { borderColor: tierStyle[creature.tier].fg }]}
               >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={on ? `Take ${creature.name} off the shelf` : `Put ${creature.name} on the shelf`}
+                  onPress={() => {
+                    if (!on && full) {
+                      setNote("The couch is full. Tap a pal here to make room.");
+                      game.tap();
+                      return;
+                    }
+                    setNote(null);
+                    game.toggleShelf(creature.id);
+                  }}
+                  style={styles.pickTap}
+                >
                 <PalArt
                   creatureId={creature.id}
                   pose={pose}
+                  variantArt={sitting && !sitting.classic ? sitting.art : undefined}
+                  glimmer={glimmerVisible(game.state, sitting ? glimmerKeyFor(creature.id, sitting.id) : glimmerKeyFor(creature.id))}
                   accessoryId={game.state.accessories[creature.id]}
                   style={styles.pickArt}
                 />
@@ -143,7 +157,27 @@ export function ShelfPane() {
                   {creature.name}
                 </Text>
                 <Text style={[styles.pickState, { fontFamily: type.strong }]}>{on ? "Sitting" : "Add"}</Text>
-              </Pressable>
+                </Pressable>
+                {flavors.length > 0 ? (
+                  <View style={styles.flavorRow}>
+                    {flavors.map((flavor) => {
+                      const have = (game.state.variants[creature.id]?.[flavor.id] ?? 0) > 0;
+                      const selected = sitting?.id === flavor.id;
+                      return (
+                        <Pressable
+                          key={flavor.id}
+                          accessibilityRole="button"
+                          disabled={!have}
+                          onPress={() => game.focusFlavor(creature.id, flavor.id)}
+                          style={[styles.flavorChip, selected && styles.flavorChipOn, !have && styles.flavorOff]}
+                        >
+                          <Text style={[styles.flavorText, { fontFamily: type.strong }]}>{have ? flavor.name : "·"}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
             );
           })}
         </ScrollView>
@@ -153,14 +187,25 @@ export function ShelfPane() {
   );
 }
 
+function couchFlavor(creatureId: string, focus: string | undefined, counts: Record<string, number> | undefined) {
+  const flavors = PAL_VARIANTS[creatureId];
+  if (!flavors) return undefined;
+  if (focus && (counts?.[focus] ?? 0) > 0) return variantById(creatureId, focus);
+  return flavors.find((flavor) => (counts?.[flavor.id] ?? 0) > 0);
+}
+
 function ShelfPal({
   creatureId,
   pose,
+  variantArt,
+  glimmer,
   accessoryId,
   onPress,
 }: {
   creatureId: string;
   pose: Pose;
+  variantArt?: string;
+  glimmer?: boolean;
   accessoryId?: string;
   onPress: () => void;
 }) {
@@ -198,7 +243,7 @@ function ShelfPal({
     >
       <View style={styles.contact} />
       <Animated.View style={{ transform: [{ translateY: y }, { scaleY: squish }] }}>
-        <PalArt creatureId={creatureId} pose={pose} accessoryId={accessoryId} style={styles.palArt} />
+        <PalArt creatureId={creatureId} pose={pose} variantArt={variantArt} glimmer={glimmer} accessoryId={accessoryId} style={styles.palArt} />
       </Animated.View>
       {burst > 0 ? <Hearts key={burst} /> : null}
     </Pressable>
@@ -610,7 +655,7 @@ const styles = StyleSheet.create({
   lane: { width: "100%", overflow: "hidden" },
   picker: { gap: 10, paddingVertical: 10, paddingRight: 8 },
   pick: {
-    width: 92,
+    width: 108,
     backgroundColor: "#FFFCF8",
     borderRadius: 18,
     borderWidth: 3,
@@ -618,6 +663,12 @@ const styles = StyleSheet.create({
     padding: 6,
     alignItems: "center",
   },
+  pickTap: { alignItems: "center", width: "100%" },
+  flavorRow: { flexDirection: "row", flexWrap: "wrap", gap: 3, justifyContent: "center", marginTop: 4 },
+  flavorChip: { borderRadius: 8, borderWidth: 1, borderColor: chocolate, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: "#FFF6EE" },
+  flavorChipOn: { backgroundColor: "#F8D0D8" },
+  flavorOff: { opacity: 0.35 },
+  flavorText: { color: chocolate, fontSize: 8 },
   pickArt: { width: 72, height: 72 },
   pickName: { color: chocolate, fontSize: 11, marginTop: 2 },
   pickState: { color: "#C45B74", fontSize: 11 },

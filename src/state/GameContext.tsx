@@ -15,6 +15,9 @@ import {
   buyCosmetic,
   buyRoom,
   craftPal,
+  craftVariant,
+  focusVariant,
+  setRegularView,
   equipAccessory as wearAccessory,
   forgetFresh,
   healClock,
@@ -96,6 +99,11 @@ type GameContextValue = {
   /** The little hop sound from the playroom shelf. */
   chirp: () => void;
   craft: (creatureId: string) => void;
+  /** Craft one missing flavor of a pal the player has already met. */
+  craftFlavor: (creatureId: string, variantId: string) => void;
+  focusFlavor: (creatureId: string, variantId: string) => void;
+  /** regular true shows the plain finish; false shows the sparkle finish. */
+  showRegular: (key: string, regular: boolean) => void;
   buyCosmetic: (id: string) => void;
   buyRoom: (id: string) => void;
   selectRoom: (id: string) => void;
@@ -182,7 +190,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
 
   const playReveal = useCallback((card: Presentation) => {
     const prefs = stateRef.current;
-    const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
+    const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor && !card.isNewVariant && !card.isNewGlimmer;
     playSound(revealSound(card.tier, duplicate), prefs.soundOn);
     if (!duplicate && card.tier !== "common") {
       setTimeout(() => playSound(card.isNewCreature ? "sparkle" : "dupe", stateRef.current.soundOn), 280);
@@ -435,6 +443,36 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     playReveal(outcome.presentation);
   }, [clearTimers, playReveal]);
 
+  const craftFlavor = useCallback((creatureId: string, variantId: string) => {
+    if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    const outcome = craftVariant(stateRef.current, creatureId, variantId, Date.now());
+    if (!outcome) return;
+    maySaveRef.current = true;
+    clearTimers();
+    stateRef.current = outcome.state;
+    setState(outcome.state);
+    setHeld(null);
+    setEconomyLive(true);
+    setPresentation(outcome.presentation);
+    presentationRef.current = outcome.presentation;
+    phaseRef.current = "reveal";
+    setPhase("reveal");
+    setOverlay(null);
+    playReveal(outcome.presentation);
+  }, [clearTimers, playReveal]);
+
+  const focusFlavor = useCallback((creatureId: string, variantId: string) => {
+    maySaveRef.current = true;
+    setState((current) => focusVariant(current, creatureId, variantId));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  const showRegular = useCallback((key: string, regular: boolean) => {
+    maySaveRef.current = true;
+    setState((current) => setRegularView(current, key, regular));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
   const purchaseCosmetic = useCallback((id: string) => {
     if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
     const next = buyCosmetic(stateRef.current, id);
@@ -541,6 +579,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       creatureId ? `p:${creatureId}:1` : "",
       creatureId ? `p:${creatureId}:2` : "",
       colorId ? `m:${colorId}` : "",
+      ...(creatureId ? ["classic", "mango", "matcha", "berry", "gold", "blue", "galaxy", "cinnamon", "toasted", "strawberry", "smore"].map((id) => `f:${creatureId}:${id}`) : []),
     ].filter(Boolean);
     setState((current) => forgetFresh(current, keys));
   }, []);
@@ -591,6 +630,9 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       equipAccessory,
       chirp,
       craft,
+      craftFlavor,
+      focusFlavor,
+      showRegular,
       buyCosmetic: purchaseCosmetic,
       buyRoom: purchaseRoom,
       selectRoom: chooseRoom,
@@ -630,6 +672,9 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       equipAccessory,
       chirp,
       craft,
+      craftFlavor,
+      focusFlavor,
+      showRegular,
       purchaseCosmetic,
       purchaseRoom,
       chooseRoom,

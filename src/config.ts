@@ -26,16 +26,24 @@ export const PITY_LEGENDARY_CHANCE = 0.18;
 
 /**
  * Economy. A box should always cost a little more than it pays back on average,
- * even once every friend is a duplicate, or boxes become endless. Today an
- * all-duplicates box returns about ✦85 for a ✦100 box (see logic.test.ts).
- * Simulated pace with the daily gift, snuggles and goals (300 players each):
- * ~45 boxes in the first sitting; at 3 visits a day every friend in ~9 days
- * and a full album in ~5 weeks; at 1 visit a day every friend in ~2-3 weeks
- * and a full album in ~2 months. Re-run a simulation after changing any number here.
+ * even once every friend is a duplicate, or boxes become endless.
+ * daysToFinishAlbum simulates a steady player (two free Classic boxes, the
+ * daily streak, three opt-in bonus boxes, snuggles, goals, and Wish Craft)
+ * and should finish the 62-collectible album in about 30 days. Re-run that
+ * simulation after changing any number here.
  */
 export const BOX_COST = 100;
-export const STARTING_STARDUST = 1100;
+export const STARTING_STARDUST = 140;
 export const FREE_BOX_COOLDOWN_MS = 4 * 60 * 60 * 1000;
+
+/**
+ * Display name of the rare sparkle finish. Swap this one string when the
+ * name is chosen; the 5% roll and the album rules stay put.
+ */
+export const SPECIAL_VARIANT_NAME = "Glimmer";
+
+/** Chance a pull is also the sparkle finish. It never counts toward the album. */
+export const GLIMMER_CHANCE = 0.05;
 
 /**
  * Stardust that does not come out of a box. Each of these is capped per day
@@ -43,19 +51,19 @@ export const FREE_BOX_COOLDOWN_MS = 4 * 60 * 60 * 1000;
  * day, a little dust for the first few snuggles of the day, and the one-time
  * goals in src/game/logic.ts.
  */
-export const DAILY_GIFT = 100;
+export const DAILY_GIFT = 18;
 export const SNUGGLE_DUST = 5;
 export const SNUGGLES_PER_DAY = 5;
 
 /** A little dust on every open, so the box never feels empty-handed. */
-export const SPARKLE_DUST = 20;
-export const NEW_FRIEND_BONUS = 60;
+export const SPARKLE_DUST = 4;
+export const NEW_FRIEND_BONUS = 12;
 
 export const DUPE_STARDUST: Record<Tier, number> = {
-  common: 25,
-  rare: 70,
-  epic: 175,
-  legendary: 475,
+  common: 6,
+  rare: 16,
+  epic: 42,
+  legendary: 110,
 };
 
 /** Weight of an ordinary Mochi color versus Rainbow, Midnight, and Sakura. */

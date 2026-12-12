@@ -1,5 +1,6 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { CreatureArt } from "@/components/CreatureArt";
+import { GlimmerAura } from "@/components/GlimmerAura";
 import type { Pose } from "@/game/logic";
 
 /** A pal portrait with an optional wearable drawn on top. */
@@ -7,6 +8,8 @@ export function PalArt({
   creatureId,
   pose = 1,
   colorId,
+  variantArt,
+  glimmer = false,
   locked = false,
   accessoryId,
   style,
@@ -14,13 +17,25 @@ export function PalArt({
   creatureId?: string;
   pose?: Pose;
   colorId?: string;
+  variantArt?: string;
+  glimmer?: boolean;
   locked?: boolean;
   accessoryId?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const art = (
+    <CreatureArt
+      creatureId={creatureId}
+      pose={pose}
+      colorId={colorId}
+      variantArt={variantArt}
+      locked={locked}
+      style={styles.fill}
+    />
+  );
   return (
     <View style={style}>
-      <CreatureArt creatureId={creatureId} pose={pose} colorId={colorId} locked={locked} style={styles.fill} />
+      {glimmer && !locked ? <GlimmerAura style={styles.fill}>{art}</GlimmerAura> : art}
       {!locked && accessoryId ? <AccessoryOverlay id={accessoryId} /> : null}
     </View>
   );

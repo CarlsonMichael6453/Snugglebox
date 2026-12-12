@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { TIER_LABEL, TIERS, type Tier } from "@/config";
+import { SPECIAL_VARIANT_NAME, TIER_LABEL, TIERS, type Tier } from "@/config";
 import { CREATURES, MOCHI_COLORS, MOCHI_ID } from "@/data/creatures";
-import { HIDDEN_PAL_NAME, albumStats } from "@/game/logic";
-import { CreatureArt } from "@/components/CreatureArt";
+import { PAL_VARIANTS, variantById } from "@/data/variants";
+import { flavorCount, glimmerKeyFor, palHasGlimmer } from "@/game/collectibles";
+import { HIDDEN_PAL_NAME, albumStats, glimmerVisible, type GameState } from "@/game/logic";
+import { GlimmerBadge } from "@/components/GlimmerAura";
 import { PalArt } from "@/components/PalArt";
 import { PalsTitle } from "@/components/PalsTitle";
 import { useGame, useType } from "@/state/GameContext";
@@ -51,6 +53,9 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${stats.percent * 100}%` }]} />
         </View>
+        <Text style={[styles.summaryMeta, { fontFamily: type.body }]}>
+          {stats.album}/{stats.albumTotal} collectibles · ✨ {SPECIAL_VARIANT_NAME}: {stats.glimmers}
+        </Text>
         <Text style={[styles.summaryMeta, { fontFamily: type.body }]}>
           {stats.poses}/{stats.poseTotal} looks · {stats.colors}/{stats.colorTotal} mochi colors
         </Text>
@@ -101,7 +106,17 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                 }}
               >
                 <LinearGradient colors={found ? ["#FFF8F4", "#F6E4FF"] : ["#EFE2D4", "#E4D0BE"]} style={[styles.artWell, !found && styles.artLocked]}>
-                  <CreatureArt colorId={color.id} locked={!found} style={styles.art} />
+                  <PalArt
+                    colorId={color.id}
+                    locked={!found}
+                    glimmer={found && glimmerVisible(game.state, glimmerKeyFor(MOCHI_ID, undefined, color.id))}
+                    style={styles.art}
+                  />
+                  {found && glimmerVisible(game.state, glimmerKeyFor(MOCHI_ID, undefined, color.id)) ? (
+                    <View style={styles.glimmerCorner}>
+                      <GlimmerBadge compact />
+                    </View>
+                  ) : null}
                   {color.rare && found ? <Text style={styles.rareMark}>✦</Text> : null}
                   {count > 1 ? <Text style={[styles.count, { fontFamily: type.strong }]}>×{count}</Text> : null}
                 </LinearGradient>
@@ -118,6 +133,11 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
             const progress = game.state.creatures[creature.id];
             const found = (progress?.poses.length ?? 0) > 0;
             const pose = progress?.poses.includes(1) ? 1 : progress?.poses[0] ?? 1;
+            const flavor = shownFlavor(game.state, creature.id);
+            const flavorArt = flavor && !flavor.classic ? flavor.art : undefined;
+            const flavorKey = flavor ? glimmerKeyFor(creature.id, flavor.id) : glimmerKeyFor(creature.id);
+            const sparkling = found && glimmerVisible(game.state, flavorKey);
+            const progressBadge = flavorCount(game.state, creature.id);
             const fresh = game.state.fresh.some((key) => key.startsWith(`c:${creature.id}`) || key.startsWith(`p:${creature.id}`));
             const frame = tierStyle[creature.tier].fg;
             const art = (
@@ -125,10 +145,17 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                 <PalArt
                   creatureId={creature.id}
                   pose={pose}
+                  variantArt={flavorArt}
+                  glimmer={sparkling}
                   locked={!found}
                   accessoryId={game.state.accessories[creature.id]}
                   style={styles.art}
                 />
+                {sparkling ? (
+                  <View style={styles.glimmerCorner}>
+                    <GlimmerBadge compact />
+                  </View>
+                ) : null}
                 {!found ? (
                   <View style={styles.mysteryBadge}>
                     <Text style={[styles.mysteryMark, { fontFamily: type.display }]}>?</Text>
@@ -179,6 +206,14 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                       {stats.colors}/{stats.colorTotal}
                     </Text>
                   ) : null}
+                  {progressBadge.total > 0 ? (
+                    <Text style={[styles.colorCount, { fontFamily: type.body }]}>
+                      {progressBadge.owned}/{progressBadge.total}
+                    </Text>
+                  ) : null}
+                  {found && palHasGlimmer(game.state, creature.id) && !sparkling ? (
+                    <Text style={[styles.colorCount, { fontFamily: type.body }]}>✨</Text>
+                  ) : null}
                 </View>
               </Pressable>
             );
@@ -188,6 +223,14 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
       {showHeader ? <View style={{ height: 12 }} /> : null}
     </ScrollView>
   );
+}
+
+function shownFlavor(state: GameState, creatureId: string) {
+  const flavors = PAL_VARIANTS[creatureId];
+  if (!flavors) return undefined;
+  const picked = state.focus[creatureId];
+  if (picked && (state.variants[creatureId]?.[picked] ?? 0) > 0) return variantById(creatureId, picked);
+  return flavors.find((flavor) => (state.variants[creatureId]?.[flavor.id] ?? 0) > 0);
 }
 
 const styles = StyleSheet.create({
@@ -282,4 +325,5 @@ const styles = StyleSheet.create({
   },
   rareMark: { position: "absolute", top: 6, left: 8, color: "#E2A322", fontSize: 12 },
   colorCount: { color: colors.inkSoft, fontSize: 10, marginLeft: 4 },
+  glimmerCorner: { position: "absolute", top: 4, right: 4 },
 });

@@ -1,4 +1,5 @@
 import { CREATURES } from "@/data/creatures";
+import { persistedVariants } from "@/game/collectibles";
 import { sanitizeState, type GameState, type Pose } from "@/game/logic";
 
 /**
@@ -37,6 +38,11 @@ type Packed = {
   cp?: boolean;
   by?: string | null;
   bn?: number;
+  /** Mini-set flavor counts. Omitted when a save has none, so older codes still open. */
+  vv?: Record<string, Record<string, number>>;
+  gl?: string[];
+  fc?: Record<string, string>;
+  rv?: string[];
 };
 
 /** JSON stays valid when every character outside plain ASCII is written as \uXXXX. */
@@ -120,6 +126,11 @@ export function encodeSave(state: GameState): string {
   if (state.cozyPass) packed.cp = true;
   if (state.bonusBoxDay) packed.by = state.bonusBoxDay;
   if (state.bonusBoxesToday > 0) packed.bn = state.bonusBoxesToday;
+  const flavors = persistedVariants(state);
+  if (flavors) packed.vv = flavors;
+  if (state.glimmers.length > 0) packed.gl = state.glimmers;
+  if (Object.keys(state.focus).length > 0) packed.fc = state.focus;
+  if (state.regularView.length > 0) packed.rv = state.regularView;
   const payload = encode64(toAscii(JSON.stringify(packed)));
   return `${PREFIX}.${payload}.${fingerprint(payload)}`;
 }
@@ -181,6 +192,10 @@ export function decodeSave(input: string): DecodedSave {
       cozyPass: packed.cp,
       bonusBoxDay: packed.by,
       bonusBoxesToday: packed.bn,
+      variants: packed.vv,
+      glimmers: packed.gl,
+      focus: packed.fc,
+      regularView: packed.rv,
     });
     return { ok: true, state };
   } catch {
