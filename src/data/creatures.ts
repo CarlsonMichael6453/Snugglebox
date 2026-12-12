@@ -96,6 +96,12 @@ export const CREATURES: Creature[] = [
     description: "A biscuit-brown kitten who leaves a trail of crumbs and absolutely no regrets.",
   },
   {
+    id: "miso",
+    name: "Miso",
+    tier: "common",
+    description: "A round cream shiba pup who is still dreaming about the nap they just woke up from.",
+  },
+  {
     id: "snorfle",
     name: "Snorfle",
     tier: "rare",
@@ -150,6 +156,12 @@ export const CREATURES: Creature[] = [
     description: "A tiny goldfish in a bubble helmet, exploring the whole wide puddle.",
   },
   {
+    id: "sorbet",
+    name: "Sorbet",
+    tier: "rare",
+    description: "A mint-green frog wearing a raspberry as a hat, because every outfit needs a little fruit.",
+  },
+  {
     id: "cloudpaw",
     name: "Cloudpaw",
     tier: "epic",
@@ -192,9 +204,14 @@ export const CREATURES: Creature[] = [
     description: "A velvet bunny so soft that dust motes land on her just to rest.",
   },
   {
-    // The id stays "nebby" so saved collections and the art files keep working.
+    id: "juniper",
+    name: "Juniper",
+    tier: "epic",
+    description: "A moss-green fawn whose antlers are still sprouts, with berry freckles saved up for jam.",
+  },
+  {
     id: "nebby",
-    name: "Starpurr",
+    name: "Nebby",
     tier: "legendary",
     description: "A cosmic cat with a galaxy in their fur and a comet for a tail.",
   },
@@ -203,6 +220,12 @@ export const CREATURES: Creature[] = [
     name: "Goldie Dragonling",
     tier: "legendary",
     description: "A sunshine dragonling who hoards giggles instead of gold.",
+  },
+  {
+    id: "celeste",
+    name: "Celeste",
+    tier: "legendary",
+    description: "A navy owl who carries a whole nebula in her belly and a crescent moon in her hair.",
   },
 ];
 
