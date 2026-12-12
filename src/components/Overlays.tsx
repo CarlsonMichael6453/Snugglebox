@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { router } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   Animated,
   Platform,
@@ -117,13 +118,18 @@ function RevealCard() {
         <View style={[styles.badge, { backgroundColor: style.bg }]}>
           <Text style={[styles.badgeText, { color: style.fg, fontFamily: type.strong }]}>{TIER_LABEL[card.tier]}</Text>
         </View>
-        <PalArt
-          creatureId={card.creatureId}
-          pose={card.pose}
-          colorId={card.mochiColorId}
-          accessoryId={game.state.accessories[card.creatureId]}
-          style={[styles.revealArt, { width: artSize, height: artSize }]}
-        />
+        <LinearGradient
+          colors={["#FFF8F4", style.glow, "#F6E8FF"]}
+          style={[styles.glowWell, { width: artSize, height: artSize }]}
+        >
+          <PalArt
+            creatureId={card.creatureId}
+            pose={card.pose}
+            colorId={card.mochiColorId}
+            accessoryId={game.state.accessories[card.creatureId]}
+            style={styles.revealArtFill}
+          />
+        </LinearGradient>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
         {color ? <Text style={[styles.colorName, { fontFamily: type.strong }]}>{color.name}{color.rare ? "  ✦" : ""}</Text> : null}
         <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
@@ -189,13 +195,15 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
           <Text style={[styles.badgeText, { color: palette.fg, fontFamily: type.strong }]}>{TIER_LABEL[creature.tier]}</Text>
         </View>
         <Animated.View style={{ transform: [{ scale: squish }], alignSelf: "center" }}>
-          <PalArt
-            creatureId={creature.id}
-            pose={pose}
-            locked={!owned}
-            accessoryId={game.state.accessories[creature.id]}
-            style={styles.detailArt}
-          />
+          <LinearGradient colors={["#FFF8F4", palette.glow, "#F6E8FF"]} style={styles.detailGlow}>
+            <PalArt
+              creatureId={creature.id}
+              pose={pose}
+              locked={!owned}
+              accessoryId={game.state.accessories[creature.id]}
+              style={styles.detailArt}
+            />
+          </LinearGradient>
         </Animated.View>
         <View style={styles.hearts}>
           {ACCESSORIES.map((item) => (
@@ -311,7 +319,9 @@ function ColorSheet({ colorId }: { colorId: string }) {
   return (
     <Scrim onClose={() => game.setOverlay(null)}>
       <View style={styles.sheet}>
-        <CreatureArt colorId={color.id} style={styles.detailArt} />
+        <LinearGradient colors={["#FFF8F4", "#F6E4FF"]} style={styles.detailGlow}>
+          <CreatureArt colorId={color.id} style={styles.detailArt} />
+        </LinearGradient>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{color.name} Mochi</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>
           {color.rare ? "A rare bake of Mochi Bun." : "One of Mochi Bun's everyday colors."} Found {count}{" "}
@@ -541,8 +551,10 @@ const styles = StyleSheet.create({
   sheetScroll: { width: "100%", maxWidth: 440, maxHeight: "86%" },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 12, letterSpacing: 0.4 },
-  revealArt: { width: 220, height: 220, marginTop: 6 },
-  detailArt: { width: 200, height: 200, alignSelf: "center" },
+  glowWell: { borderRadius: 28, marginTop: 6, overflow: "hidden" },
+  revealArtFill: { width: "100%", height: "100%" },
+  detailGlow: { width: 220, height: 220, borderRadius: 28, alignSelf: "center", overflow: "hidden" },
+  detailArt: { width: "100%", height: "100%" },
   revealName: { color: colors.ink, fontSize: 30, textAlign: "center", marginTop: 4 },
   colorName: { color: colors.coralDeep, fontSize: 16, marginTop: 2 },
   description: { color: colors.inkSoft, fontSize: 15, textAlign: "center", marginTop: 8, lineHeight: 21 },

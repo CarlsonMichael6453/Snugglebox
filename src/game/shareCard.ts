@@ -132,12 +132,17 @@ async function drawCard(input: PalCardInput): Promise<HTMLCanvasElement | null> 
     if (image) {
       const size = 460;
       const x = (canvas.width - size) / 2;
-      const y = 150;
-      ctx.save();
-      roundRect(ctx, x, y, size, size, 36);
-      ctx.clip();
+      const y = 140;
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+      const glow = ctx.createRadialGradient(cx, cy, 30, cx, cy, size * 0.48);
+      glow.addColorStop(0, palette.bg);
+      glow.addColorStop(1, "rgba(255, 248, 244, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+      ctx.fill();
       ctx.drawImage(image, x, y, size, size);
-      ctx.restore();
     }
   }
 

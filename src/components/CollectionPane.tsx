@@ -100,11 +100,11 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                   game.setOverlay({ kind: "color", colorId: color.id });
                 }}
               >
-                <View style={[styles.artWell, !found && styles.artLocked]}>
+                <LinearGradient colors={found ? ["#FFF8F4", "#F6E4FF"] : ["#EFE2D4", "#E4D0BE"]} style={[styles.artWell, !found && styles.artLocked]}>
                   <CreatureArt colorId={color.id} locked={!found} style={styles.art} />
                   {color.rare && found ? <Text style={styles.rareMark}>✦</Text> : null}
                   {count > 1 ? <Text style={[styles.count, { fontFamily: type.strong }]}>×{count}</Text> : null}
-                </View>
+                </LinearGradient>
                 <Text numberOfLines={1} style={[styles.cellName, { fontFamily: type.body }]}>
                   {color.name}
                 </Text>
@@ -160,9 +160,12 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                     <View style={styles.holoInner}>{art}</View>
                   </LinearGradient>
                 ) : (
-                  <View style={[styles.artWell, !found && styles.artLocked, { borderColor: found ? frame : "#C4B4A4" }]}>
+                  <LinearGradient
+                    colors={found ? ["#FFF8F4", "#F4E6FF"] : ["#EFE2D4", "#E4D0BE"]}
+                    style={[styles.artWell, !found && styles.artLocked, { borderColor: found ? frame : "#C4B4A4" }]}
+                  >
                     {art}
-                  </View>
+                  </LinearGradient>
                 )}
                 <Text numberOfLines={1} style={[styles.cellName, { fontFamily: type.body }]}>
                   {found ? creature.name : HIDDEN_PAL_NAME}

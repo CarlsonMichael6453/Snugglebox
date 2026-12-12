@@ -15,7 +15,7 @@ import {
 } from "../config.ts";
 import { CREATURES, MOCHI_COLORS, MOCHI_ID, creatureById } from "../data/creatures.ts";
 import { ACCESSORIES, BOND_MAX, accessoryUnlocked, shelfLimit } from "./accessories.ts";
-import { CLASSIC_MOCHI_ID, CRAFT_COST } from "./shop.ts";
+import { CLASSIC_MOCHI_ID, CRAFT_COST, ROOM_THEMES } from "./shop.ts";
 import { BAKERY_POOL, BOXES, STARLIGHT_POOL, boxById, duplicateReturn } from "./boxes.ts";
 import {
   GOALS,
@@ -715,6 +715,24 @@ assert.equal(performPull(bonusState, zeros(), morning, { bonus: true }), null);
 assert.equal(bonusBoxesLeft(bonusState, nextMorning), 3);
 
 const migratedShop = sanitizeState({ stardust: 20, playerName: "Pip" });
+assert.equal(ROOM_THEMES.length, 8);
+assert.equal(ROOM_THEMES[0].id, "pastel");
+assert.equal(ROOM_THEMES[0].name, "Cozy Living Room");
+assert.equal(ROOM_THEMES[0].cost, 0);
+assert.equal(ROOM_THEMES.find((room) => room.id === "bakery")?.cost, 250);
+assert.equal(ROOM_THEMES.find((room) => room.id === "starry")?.cost, 300);
+assert.equal(ROOM_THEMES.find((room) => room.id === "garden")?.cost, 300);
+assert.equal(ROOM_THEMES.find((room) => room.id === "beach")?.name, "Sunset Beach Patio");
+assert.equal(ROOM_THEMES.find((room) => room.id === "treehouse")?.name, "Treehouse Nook");
+assert.equal(ROOM_THEMES.find((room) => room.id === "cabin")?.cost, 350);
+assert.equal(ROOM_THEMES.find((room) => room.id === "rainbow")?.cost, 350);
+const beach = buyRoom({ ...initialState(), stardust: 300 }, "beach");
+assert.ok(beach);
+assert.equal(selectRoom(beach, "beach").room, "beach");
+assert.equal(creatureById("nebby")?.id, "nebby");
+assert.equal(creatureById("nebby")?.name, "Cosmo");
+assert.equal(creatureById("marsh-mellow")?.id, "marsh-mellow");
+assert.equal(creatureById("marsh-mellow")?.name, "Fluffmallow");
 assert.equal(migratedShop.room, "pastel");
 assert.equal(migratedShop.cozyPass, false);
 assert.deepEqual(migratedShop.cosmetics, []);

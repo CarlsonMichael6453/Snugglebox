@@ -129,7 +129,7 @@ try {
   await desk.page.screenshot({ path: `${OUT}/shop-desktop.png` });
   await desk.page.goto(`${origin}${BASE}shelf`);
   await desk.page.getByText("Playroom", { exact: true }).waitFor({ timeout: 8000 });
-  await desk.page.getByRole("button", { name: "Cozy Pastel" }).click();
+  await desk.page.getByRole("button", { name: "Cozy Living Room" }).click();
   await desk.page.screenshot({ path: `${OUT}/room-pastel-desktop.png` });
   check("desktop shelf has no errors", desk.errors.length === 0, desk.errors.slice(0, 4).join(" | "));
   check("desktop shelf has no broken assets", desk.broken.length === 0, desk.broken.slice(0, 4).join(" | "));

@@ -145,7 +145,7 @@ export const CREATURES: Creature[] = [
   },
   {
     id: "marsh-mellow",
-    name: "Marsh Mellow",
+    name: "Fluffmallow",
     tier: "rare",
     description: "A very mellow capybara who soaks in a warm spring until every worry floats away.",
   },
@@ -211,7 +211,7 @@ export const CREATURES: Creature[] = [
   },
   {
     id: "nebby",
-    name: "Nebby",
+    name: "Cosmo",
     tier: "legendary",
     description: "A cosmic cat with a galaxy in their fur and a comet for a tail.",
   },

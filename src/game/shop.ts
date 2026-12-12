@@ -11,10 +11,14 @@ export const CRAFT_COST: Record<Tier, number> = {
 export const CLASSIC_MOCHI_ID = "vanilla";
 
 export const ROOM_THEMES = [
-  { id: "pastel", name: "Cozy Pastel", cost: 0, detail: "Soft clouds and a rosy shelf." },
-  { id: "bakery", name: "Bakery Kitchen", cost: 250, detail: "Frosting swirls, sprinkles, and a warm counter." },
-  { id: "starry", name: "Starry Cloud Room", cost: 300, detail: "A moon, sleepy clouds, and little stars." },
-  { id: "garden", name: "Cozy Garden", cost: 300, detail: "Flowers, leaves, and a sunny wooden shelf." },
+  { id: "pastel", name: "Cozy Living Room", cost: 0, detail: "A squishy pink couch, a sunny window, and a little plant." },
+  { id: "bakery", name: "Bakery Kitchen", cost: 250, detail: "A pastry-shop booth, cupcakes, and checkered trim." },
+  { id: "starry", name: "Starry Cloud Room", cost: 300, detail: "A cloud sofa, a moon window, and twinkling stars." },
+  { id: "garden", name: "Cozy Garden", cost: 300, detail: "A garden bench, flowers, and butterflies." },
+  { id: "beach", name: "Sunset Beach Patio", cost: 300, detail: "A cabana daybed, palm leaves, and a sunset sky." },
+  { id: "treehouse", name: "Treehouse Nook", cost: 300, detail: "A wooden loft couch, fairy lights, and a leafy window." },
+  { id: "cabin", name: "Snowy Cabin Fireplace", cost: 350, detail: "A lodge sofa, a glowing hearth, and a snowy window." },
+  { id: "rainbow", name: "Pastel Rainbow Loft", cost: 350, detail: "Rainbow cushions, floating hearts, and a dreamy sky." },
 ] as const;
 
 export type RoomId = (typeof ROOM_THEMES)[number]["id"];

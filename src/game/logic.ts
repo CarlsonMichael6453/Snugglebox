@@ -90,7 +90,7 @@ export type GameState = {
   accessories: Record<string, string>;
   /** Favorite pals hanging out in the playroom, in order. */
   shelf: string[];
-  /** Playroom backdrop. Cozy Pastel is always free. */
+  /** Playroom backdrop. Cozy Living Room (id pastel) is always free. */
   room: RoomId;
   /** Paid room themes the player has unlocked. Pastel is not stored here. */
   rooms: string[];

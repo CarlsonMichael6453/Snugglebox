@@ -193,6 +193,10 @@ function swatch(id: string): string {
   if (id === "bakery") return "#F6C98A";
   if (id === "starry") return "#6D63C8";
   if (id === "garden") return "#8FCB8A";
+  if (id === "beach") return "#F7A36A";
+  if (id === "treehouse") return "#8FBF6A";
+  if (id === "cabin") return "#E7EEF6";
+  if (id === "rainbow") return "#F7B6E2";
   return "#F8C9D4";
 }
 
