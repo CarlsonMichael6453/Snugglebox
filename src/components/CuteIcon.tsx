@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 
-export type CuteIconName = "gift" | "paw" | "gear" | "star" | "heart" | "face-up" | "face-down" | "shelf";
+export type CuteIconName = "gift" | "paw" | "gear" | "star" | "heart" | "face-up" | "face-down" | "shelf" | "bag";
 
 /** Small illustrated icons drawn from shapes, so the tabs and buttons stay cute without extra fonts. */
 export function CuteIcon({
@@ -18,6 +18,7 @@ export function CuteIcon({
   if (name === "star") return <Star size={size} color={color} />;
   if (name === "heart") return <Heart size={size} color={color} />;
   if (name === "shelf") return <Shelf size={size} color={color} />;
+  if (name === "bag") return <Bag size={size} color={color} />;
   return <Face size={size} color={color} up={name === "face-up"} />;
 }
 
@@ -159,6 +160,38 @@ function Shelf({ size, color }: { size: number; color: string }) {
       <View style={{ flexDirection: "row", width: u * 16, justifyContent: "space-between" }}>
         <View style={{ width: u * 3, height: u * 6, borderRadius: u, backgroundColor: color }} />
         <View style={{ width: u * 3, height: u * 6, borderRadius: u, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+function Bag({ size, color }: { size: number; color: string }) {
+  const u = size / 28;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "flex-end" }}>
+      <View
+        style={{
+          width: u * 10,
+          height: u * 6,
+          borderTopLeftRadius: u * 6,
+          borderTopRightRadius: u * 6,
+          borderWidth: Math.max(1.5, u * 1.4),
+          borderColor: color,
+          borderBottomWidth: 0,
+          marginBottom: -u,
+        }}
+      />
+      <View
+        style={{
+          width: u * 20,
+          height: u * 14,
+          borderRadius: u * 4,
+          backgroundColor: color,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View style={{ width: u * 6, height: u * 6, borderRadius: u * 3, backgroundColor: "#FFF" }} />
       </View>
     </View>
   );

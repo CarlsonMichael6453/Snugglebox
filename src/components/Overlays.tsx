@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { router } from "expo-router";
 import {
   Animated,
   Platform,
@@ -28,7 +29,7 @@ import {
   TIERS,
 } from "@/config";
 import { MOCHI_COLORS, creatureById, mochiById } from "@/data/creatures";
-import { ACCESSORIES, accessoryUnlocked } from "@/game/accessories";
+import { ACCESSORIES, SHOP_ACCESSORIES, accessoryUnlocked, isShopAccessory } from "@/game/accessories";
 import { clampName, openTerms, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
 import { shareCardNote, sharePalCard } from "@/game/shareCard";
 import { canBuzz } from "@/game/share";
@@ -202,21 +203,24 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
           ))}
         </View>
         <View style={styles.accessoryRow}>
-          {ACCESSORIES.map((item) => {
-            const unlocked = accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
+          {[...ACCESSORIES, ...SHOP_ACCESSORIES].map((item) => {
+            const unlocked = isShopAccessory(item.id)
+              ? game.state.cosmetics.includes(item.id)
+              : accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
             const wearing = game.state.accessories[creature.id] === item.id;
+            const lockedLabel = "hearts" in item ? `${item.hearts} hearts` : "In the Shop";
             return (
               <Pressable
                 key={item.id}
                 accessibilityRole="button"
-                accessibilityLabel={unlocked ? `${wearing ? "Take off" : "Wear"} ${item.name}` : `${item.name}, needs ${item.hearts} hearts`}
+                accessibilityLabel={unlocked ? `${wearing ? "Take off" : "Wear"} ${item.name}` : `${item.name}, ${lockedLabel}`}
                 disabled={!unlocked}
                 onPress={() => game.equipAccessory(creature.id, wearing ? null : item.id)}
                 style={[styles.accessory, wearing && styles.accessoryOn, !unlocked && styles.accessoryLocked]}
               >
                 <Text style={[styles.accessoryName, { fontFamily: type.strong }]}>{item.name}</Text>
                 <Text style={[styles.accessoryMeta, { fontFamily: type.body }]}>
-                  {unlocked ? (wearing ? "Wearing" : "Wear") : `${item.hearts} hearts`}
+                  {unlocked ? (wearing ? "Wearing" : "Wear") : lockedLabel}
                 </Text>
               </Pressable>
             );
@@ -410,6 +414,17 @@ function RatesSheet() {
     <Scrim onClose={() => game.setOverlay(null)}>
       <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheet}>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>Drop rates</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cozy Shop"
+          onPress={() => {
+            game.setOverlay(null);
+            router.push("/shop");
+          }}
+          style={styles.backup}
+        >
+          <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Cozy Shop</Text>
+        </Pressable>
         <Text style={[styles.description, { fontFamily: type.body }]}>
           A box costs ✦ {BOX_COST}. Every open sprinkles ✦ {SPARKLE_DUST}, a new friend adds ✦ {NEW_FRIEND_BONUS}, and a
           duplicate adds the amount below. A free box is ready every {Math.round(FREE_BOX_COOLDOWN_MS / 3_600_000)} hours.

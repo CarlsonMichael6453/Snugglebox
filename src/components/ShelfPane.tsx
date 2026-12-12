@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
 import { CREATURES } from "@/data/creatures";
-import { SHELF_MAX } from "@/game/accessories";
+import { shelfLimit } from "@/game/accessories";
+import { ROOM_THEMES } from "@/game/shop";
 import type { Pose } from "@/game/logic";
 import { CuteIcon } from "@/components/CuteIcon";
 import { PalArt } from "@/components/PalArt";
@@ -16,16 +18,35 @@ export function ShelfPane() {
   const [note, setNote] = useState<string | null>(null);
   const [lane, setLane] = useState(0);
   const owned = CREATURES.filter((creature) => (game.state.creatures[creature.id]?.poses.length ?? 0) > 0);
-  const full = game.state.shelf.length >= SHELF_MAX;
+  const limit = shelfLimit(game.state.cozyPass);
+  const full = game.state.shelf.length >= limit;
+  const look = ROOM_LOOK[game.state.room] ?? ROOM_LOOK.pastel;
 
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={[styles.title, { fontFamily: type.display }]}>Playroom</Text>
       <Text style={[styles.copy, { fontFamily: type.body }]}>
-        Pick 3 to 5 favorites. Tap a pal on the shelf and they hop, chirp, and toss a few hearts.
+        Pick 3 to {limit} favorites. Tap a pal on the shelf and they hop, chirp, and toss a few hearts.
       </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.themeScroll} contentContainerStyle={styles.themes}>
+        {ROOM_THEMES.map((theme) => {
+          const owned = theme.cost === 0 || game.state.rooms.includes(theme.id);
+          const on = game.state.room === theme.id;
+          return (
+            <Pressable
+              key={theme.id}
+              accessibilityRole="button"
+              onPress={() => (owned ? game.selectRoom(theme.id) : router.push("/shop"))}
+              style={[styles.themeChip, on && styles.themeChipOn]}
+            >
+              <Text style={[styles.themeText, { fontFamily: type.strong }]}>{owned ? theme.name : `${theme.name} · Shop`}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
-      <View style={styles.room}>
+      <View style={[styles.room, { backgroundColor: look.wall }]}>
+        {look.decor}
         <View style={styles.window}>
           <View style={styles.paneRow}>
             <View style={styles.pane} />
@@ -38,7 +59,7 @@ export function ShelfPane() {
         </View>
         <View style={styles.rug} />
         <View style={styles.board}>
-          <View style={styles.boardTop} />
+          <View style={[styles.boardTop, { backgroundColor: look.shelf }]} />
           {game.state.shelf.length === 0 ? (
             <Text style={[styles.empty, { fontFamily: type.body }]}>The shelf is waiting for someone.</Text>
           ) : (
@@ -68,7 +89,7 @@ export function ShelfPane() {
       </View>
 
       <Text style={[styles.pickLabel, { fontFamily: type.strong }]}>
-        On the shelf {game.state.shelf.length}/{SHELF_MAX}
+        On the shelf {game.state.shelf.length}/{limit}
       </Text>
       {note ? <Text style={[styles.note, { fontFamily: type.body }]}>{note}</Text> : null}
       {owned.length === 0 ? (
@@ -176,8 +197,69 @@ function Hearts() {
   );
 }
 
+const puff = { position: "absolute" as const, width: 54, height: 22, borderRadius: 12 };
+const speck = { position: "absolute" as const, width: 10, height: 10, borderRadius: 5 };
+const moon = { position: "absolute" as const, width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFF6C8" };
+const bloom = { position: "absolute" as const, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: "#6B3A2A" };
+
+const ROOM_LOOK: Record<string, { wall: string; shelf: string; decor: ReactNode }> = {
+  pastel: {
+    wall: "#FFF1F6",
+    shelf: "#F2C14E",
+    decor: (
+      <>
+        <View style={[puff, { top: 18, left: 16, backgroundColor: "rgba(255,255,255,0.8)" }]} />
+        <View style={[puff, { top: 28, right: 20, backgroundColor: "rgba(255,255,255,0.65)" }]} />
+      </>
+    ),
+  },
+  bakery: {
+    wall: "#FFF3E0",
+    shelf: "#E39A55",
+    decor: (
+      <>
+        <View style={[speck, { top: 22, left: 24, backgroundColor: "#F28AA4" }]} />
+        <View style={[speck, { top: 40, right: 36, backgroundColor: "#F2C14E" }]} />
+        <View style={[speck, { top: 18, right: 80, backgroundColor: "#FFFFFF" }]} />
+      </>
+    ),
+  },
+  starry: {
+    wall: "#2C2A55",
+    shelf: "#F2C14E",
+    decor: (
+      <>
+        <View style={[moon, { top: 16, right: 24 }]} />
+        <View style={[speck, { top: 28, left: 30, backgroundColor: "#FFF6C8" }]} />
+        <View style={[speck, { top: 48, left: 70, backgroundColor: "#FFFFFF" }]} />
+        <View style={[speck, { top: 22, right: 90, backgroundColor: "#C9B6F6" }]} />
+      </>
+    ),
+  },
+  garden: {
+    wall: "#E7F6E4",
+    shelf: "#C47A45",
+    decor: (
+      <>
+        <View style={[bloom, { top: 18, left: 18, backgroundColor: "#F28AA4" }]} />
+        <View style={[bloom, { top: 34, right: 22, backgroundColor: "#F2C14E" }]} />
+        <View style={[bloom, { top: 16, right: 70, backgroundColor: "#C9A6FF" }]} />
+      </>
+    ),
+  },
+};
+
 const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 28 },
+  themeScroll: { flexGrow: 0, marginTop: 10, maxWidth: "100%" },
+  themes: { gap: 8, paddingRight: 8 },
+  themeChip: { borderRadius: 999, borderWidth: 2, borderColor: chocolate, backgroundColor: "#FFFCF8", paddingHorizontal: 10, paddingVertical: 6 },
+  themeChipOn: { backgroundColor: "#F8D0D8" },
+  themeText: { color: chocolate, fontSize: 12 },
+  puff: { position: "absolute", width: 54, height: 22, borderRadius: 12 },
+  dot: { position: "absolute", width: 10, height: 10, borderRadius: 5 },
+  moon: { position: "absolute", width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFF6C8" },
+  bloom: { position: "absolute", width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: "#6B3A2A" },
   title: { color: "#6B3A2A", fontSize: 32, textAlign: "center" },
   copy: { color: "#6B3A2A", fontSize: 14, textAlign: "center", marginTop: 4, lineHeight: 20 },
   room: {

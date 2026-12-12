@@ -31,6 +31,12 @@ type Packed = {
   bd?: Record<string, number>;
   ac?: Record<string, string>;
   sh?: string[];
+  rm?: string;
+  rt?: string[];
+  cs?: string[];
+  cp?: boolean;
+  by?: string | null;
+  bn?: number;
 };
 
 /** JSON stays valid when every character outside plain ASCII is written as \uXXXX. */
@@ -108,6 +114,12 @@ export function encodeSave(state: GameState): string {
   if (Object.keys(state.bonds).length > 0) packed.bd = state.bonds;
   if (Object.keys(state.accessories).length > 0) packed.ac = state.accessories;
   if (state.shelf.length > 0) packed.sh = state.shelf;
+  if (state.room !== "pastel") packed.rm = state.room;
+  if (state.rooms.length > 0) packed.rt = state.rooms;
+  if (state.cosmetics.length > 0) packed.cs = state.cosmetics;
+  if (state.cozyPass) packed.cp = true;
+  if (state.bonusBoxDay) packed.by = state.bonusBoxDay;
+  if (state.bonusBoxesToday > 0) packed.bn = state.bonusBoxesToday;
   const payload = encode64(toAscii(JSON.stringify(packed)));
   return `${PREFIX}.${payload}.${fingerprint(payload)}`;
 }
@@ -163,6 +175,12 @@ export function decodeSave(input: string): DecodedSave {
       bonds: packed.bd,
       accessories: packed.ac,
       shelf: packed.sh,
+      room: packed.rm,
+      rooms: packed.rt,
+      cosmetics: packed.cs,
+      cozyPass: packed.cp,
+      bonusBoxDay: packed.by,
+      bonusBoxesToday: packed.bn,
     });
     return { ok: true, state };
   } catch {

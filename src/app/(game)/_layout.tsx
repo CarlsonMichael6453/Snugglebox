@@ -43,6 +43,13 @@ export default function GameLayout() {
             }}
           />
           <Tabs.Screen
+            name="shop"
+            options={{
+              title: "Shop",
+              tabBarIcon: ({ color }) => <CuteIcon name="bag" size={26} color={typeof color === "string" ? color : chocolate} />,
+            }}
+          />
+          <Tabs.Screen
             name="shelf"
             options={{
               title: "Shelf",

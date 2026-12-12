@@ -12,6 +12,9 @@ import {
   albumGoalCrossed,
   claimGift as takeGift,
   claimGoal as takeGoal,
+  buyCosmetic,
+  buyRoom,
+  craftPal,
   equipAccessory as wearAccessory,
   forgetFresh,
   healClock,
@@ -19,6 +22,8 @@ import {
   performPull,
   sanitizeName,
   selectBox,
+  selectRoom,
+  setCozyPass as applyCozyPass,
   snuggle as snugglePal,
   toggleShelf as toggleShelfPal,
   type GameState,
@@ -90,6 +95,13 @@ type GameContextValue = {
   equipAccessory: (creatureId: string, accessoryId: string | null) => void;
   /** The little hop sound from the playroom shelf. */
   chirp: () => void;
+  craft: (creatureId: string) => void;
+  buyCosmetic: (id: string) => void;
+  buyRoom: (id: string) => void;
+  selectRoom: (id: string) => void;
+  setCozyPass: (on: boolean) => void;
+  /** Opt-in bonus classic box. Does not spend the 4-hour free box. */
+  openBonusBox: () => void;
   markSeen: (creatureId?: string, colorId?: string) => void;
   rememberFeedbackSent: () => void;
   dismissRatingForever: () => void;
@@ -405,6 +417,95 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     void buzz("light", stateRef.current.hapticsOn);
   }, []);
 
+  const craft = useCallback((creatureId: string) => {
+    if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    const outcome = craftPal(stateRef.current, creatureId, Date.now());
+    if (!outcome) return;
+    maySaveRef.current = true;
+    clearTimers();
+    stateRef.current = outcome.state;
+    setState(outcome.state);
+    setHeld(null);
+    setEconomyLive(true);
+    setPresentation(outcome.presentation);
+    presentationRef.current = outcome.presentation;
+    phaseRef.current = "reveal";
+    setPhase("reveal");
+    setOverlay(null);
+    playReveal(outcome.presentation);
+  }, [clearTimers, playReveal]);
+
+  const purchaseCosmetic = useCallback((id: string) => {
+    if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    const next = buyCosmetic(stateRef.current, id);
+    if (!next) return;
+    maySaveRef.current = true;
+    stateRef.current = next;
+    setState(next);
+    playSound("sparkle", next.soundOn);
+  }, []);
+
+  const purchaseRoom = useCallback((id: string) => {
+    if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    const next = buyRoom(stateRef.current, id);
+    if (!next) return;
+    maySaveRef.current = true;
+    stateRef.current = next;
+    setState(next);
+    playSound("sparkle", next.soundOn);
+  }, []);
+
+  const chooseRoom = useCallback((id: string) => {
+    maySaveRef.current = true;
+    setState((current) => selectRoom(current, id));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  const setPass = useCallback((on: boolean) => {
+    maySaveRef.current = true;
+    setState((current) => applyCozyPass(current, on));
+    playSound("ui", stateRef.current.soundOn);
+  }, []);
+
+  const openBonusBox = useCallback(() => {
+    if (phaseRef.current === "shake" || phaseRef.current === "pop") return;
+    maySaveRef.current = true;
+    const outcome = performPull(stateRef.current, Math.random, Date.now(), { bonus: true });
+    if (!outcome) {
+      playSound("ui", stateRef.current.soundOn);
+      return;
+    }
+    clearTimers();
+    const reached = albumGoalCrossed(stateRef.current, outcome.state);
+    if (reached) milestoneRef.current = reached.id;
+    setEconomyLive(false);
+    setHeld(stateRef.current);
+    setState(outcome.state);
+    setPresentation(outcome.presentation);
+    presentationRef.current = outcome.presentation;
+    phaseRef.current = "shake";
+    setPhase("shake");
+    setOverlay(null);
+    playSound("shake", outcome.state.soundOn);
+    void buzz("light", outcome.state.hapticsOn);
+    timers.current.push(
+      setTimeout(() => {
+        phaseRef.current = "pop";
+        setPhase("pop");
+        playSound("pop", stateRef.current.soundOn);
+        void buzz("medium", stateRef.current.hapticsOn);
+      }, 880),
+    );
+    timers.current.push(
+      setTimeout(() => {
+        phaseRef.current = "reveal";
+        setPhase("reveal");
+        const card = presentationRef.current;
+        if (card) playReveal(card);
+      }, 1280),
+    );
+  }, [clearTimers, playReveal]);
+
   const dismissBackupTip = useCallback(() => {
     maySaveRef.current = true;
     setState((current) => (current.backupTipSeen ? current : { ...current, backupTipSeen: true }));
@@ -489,6 +590,12 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       toggleShelf,
       equipAccessory,
       chirp,
+      craft,
+      buyCosmetic: purchaseCosmetic,
+      buyRoom: purchaseRoom,
+      selectRoom: chooseRoom,
+      setCozyPass: setPass,
+      openBonusBox,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,
@@ -522,6 +629,12 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       toggleShelf,
       equipAccessory,
       chirp,
+      craft,
+      purchaseCosmetic,
+      purchaseRoom,
+      chooseRoom,
+      setPass,
+      openBonusBox,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,

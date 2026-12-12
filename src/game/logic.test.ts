@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import {
   BOX_COST,
   DAILY_GIFT,
-  GAME_NAME,
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
+  GAME_NAME,
   MOCHI_COLOR_PITY,
   RATES,
   PITY_THRESHOLD,
@@ -14,7 +14,8 @@ import {
   SPARKLE_DUST,
 } from "../config.ts";
 import { CREATURES, MOCHI_COLORS, MOCHI_ID, creatureById } from "../data/creatures.ts";
-import { ACCESSORIES, BOND_MAX, accessoryUnlocked } from "./accessories.ts";
+import { ACCESSORIES, BOND_MAX, accessoryUnlocked, shelfLimit } from "./accessories.ts";
+import { CLASSIC_MOCHI_ID, CRAFT_COST } from "./shop.ts";
 import { BAKERY_POOL, BOXES, STARLIGHT_POOL, boxById, duplicateReturn } from "./boxes.ts";
 import {
   GOALS,
@@ -23,7 +24,12 @@ import {
   STREAK_REWARDS,
   albumGoalCrossed,
   albumStats,
+  bonusBoxesLeft,
+  buyCosmetic,
+  buyRoom,
   canOpenBox,
+  cooldownMs,
+  craftPal,
   clampName,
   claimGift,
   claimGoal,
@@ -44,6 +50,8 @@ import {
   sanitizeName,
   sanitizeState,
   selectBox,
+  selectRoom,
+  setCozyPass,
   snuggle,
   snugglesLeft,
   streakView,
@@ -644,5 +652,73 @@ assert.equal(keeperBack.state.bonds[CREATURES[0].id], 5);
 assert.equal(keeperBack.state.accessories[CREATURES[0].id], "star-crown");
 assert.deepEqual(keeperBack.state.shelf, [CREATURES[0].id, CREATURES[1].id]);
 assert.equal(encodeSave(keeperBack.state), keeperCode);
+
+// Wish Craft, rooms, shop cosmetics, Cozy Pass, and the bonus box.
+const richDust = { ...initialState(), stardust: 5_000 };
+const craftedMiso = craftPal(richDust, "miso", morning);
+assert.ok(craftedMiso);
+assert.equal(craftedMiso.state.stardust, 5_000 - CRAFT_COST.common);
+assert.deepEqual(craftedMiso.state.creatures.miso.poses, [1]);
+assert.equal(craftedMiso.presentation.headline, "Crafted with care");
+assert.equal(craftPal(craftedMiso.state, "miso", morning), null, "an owned pal cannot be crafted again");
+const craftedMochi = craftPal(richDust, MOCHI_ID, morning);
+assert.ok(craftedMochi);
+assert.equal(craftedMochi.presentation.mochiColorId, CLASSIC_MOCHI_ID);
+assert.equal(craftedMochi.state.mochiColors[CLASSIC_MOCHI_ID], 1);
+assert.equal(craftPal({ ...initialState(), stardust: 10 }, "celeste", morning), null);
+const craftedLegend = craftPal({ ...initialState(), stardust: CRAFT_COST.legendary }, "celeste", morning);
+assert.ok(craftedLegend);
+assert.equal(craftedLegend.state.stardust, 0);
+assert.equal(craftedLegend.presentation.tier, "legendary");
+
+assert.equal(buyRoom({ ...initialState(), stardust: 0 }, "bakery"), null);
+const kitchen = buyRoom({ ...initialState(), stardust: 400 }, "bakery");
+assert.ok(kitchen);
+assert.equal(kitchen.stardust, 150);
+assert.deepEqual(kitchen.rooms, ["bakery"]);
+assert.equal(selectRoom(kitchen, "bakery").room, "bakery");
+assert.equal(selectRoom(initialState(), "starry").room, "pastel", "a locked room cannot be selected");
+assert.equal(buyRoom(initialState(), "pastel"), null);
+
+const flowers = buyCosmetic({ ...initialState(), stardust: 200 }, "flower-crown");
+assert.ok(flowers);
+assert.equal(flowers.stardust, 80);
+assert.deepEqual(flowers.cosmetics, ["flower-crown"]);
+const bareFriend = withFriends(1);
+assert.equal(equipAccessory(bareFriend, pal, "flower-crown"), bareFriend, "a shop accessory stays off until it is bought");
+const crowned = equipAccessory({ ...flowers, creatures: bareFriend.creatures }, pal, "flower-crown");
+assert.equal(crowned.accessories[pal], "flower-crown");
+
+const supporter = setCozyPass(initialState(), true);
+assert.equal(cooldownMs(supporter), FREE_BOX_COOLDOWN_MS / 2);
+assert.equal(shelfLimit(true), 6);
+assert.equal(shelfLimit(false), 5);
+let bigShelf = { ...withFriends(8), cozyPass: true };
+for (let i = 0; i < 7; i += 1) bigShelf = toggleShelf(bigShelf, CREATURES[i].id);
+assert.equal(bigShelf.shelf.length, 6);
+const tucked = setCozyPass(bigShelf, false);
+assert.equal(tucked.cozyPass, false);
+assert.equal(tucked.shelf.length, 5);
+assert.equal(cooldownMs(tucked), FREE_BOX_COOLDOWN_MS);
+
+let bonusState = initialState();
+for (let i = 0; i < 3; i += 1) {
+  const pull = performPull(bonusState, zeros(), morning, { bonus: true });
+  assert.ok(pull);
+  assert.equal(pull.presentation.usedFreeBox, false);
+  assert.equal(pull.state.lastFreeClaimAt, null, "a bonus box does not spend the free-box timer");
+  bonusState = pull.state;
+}
+assert.equal(bonusState.bonusBoxesToday, 3);
+assert.equal(bonusBoxesLeft(bonusState, morning), 0);
+assert.equal(performPull(bonusState, zeros(), morning, { bonus: true }), null);
+assert.equal(bonusBoxesLeft(bonusState, nextMorning), 3);
+
+const migratedShop = sanitizeState({ stardust: 20, playerName: "Pip" });
+assert.equal(migratedShop.room, "pastel");
+assert.equal(migratedShop.cozyPass, false);
+assert.deepEqual(migratedShop.cosmetics, []);
+assert.deepEqual(migratedShop.rooms, []);
+assert.deepEqual(sanitizeState({ cosmetics: ["flower-crown", "nope"] }).cosmetics, ["flower-crown"]);
 
 console.log("logic ok", counts);

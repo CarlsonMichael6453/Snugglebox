@@ -34,6 +34,43 @@ export function AccessoryOverlay({ id }: { id: string }) {
       {id === "cozy-scarf" ? <CozyScarf /> : null}
       {id === "heart-glasses" ? <HeartGlasses /> : null}
       {id === "star-crown" ? <StarCrown /> : null}
+      {id === "flower-crown" ? <FlowerCrown /> : null}
+      {id === "tiny-headphones" ? <Headphones /> : null}
+      {id === "angel-halo" ? <Halo /> : null}
+      {id === "cozy-beanie" ? <Beanie /> : null}
+    </View>
+  );
+}
+
+function FlowerCrown() {
+  return (
+    <View style={styles.flowerRow}>
+      <View style={[styles.flower, { backgroundColor: "#F28AA4" }]} />
+      <View style={[styles.flower, styles.flowerTall, { backgroundColor: "#F2C14E" }]} />
+      <View style={[styles.flower, { backgroundColor: "#C9A6FF" }]} />
+    </View>
+  );
+}
+
+function Headphones() {
+  return (
+    <View style={styles.phones}>
+      <View style={styles.phoneBand} />
+      <View style={[styles.phoneCup, { left: "8%" }]} />
+      <View style={[styles.phoneCup, { right: "8%" }]} />
+    </View>
+  );
+}
+
+function Halo() {
+  return <View style={styles.halo} />;
+}
+
+function Beanie() {
+  return (
+    <View style={styles.beanie}>
+      <View style={styles.pom} />
+      <View style={styles.beanieCap} />
     </View>
   );
 }
@@ -200,4 +237,50 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "45deg" }],
   },
   crownStarTall: { width: 11, height: 11, marginBottom: 3 },
+  flowerRow: { position: "absolute", top: "2%", flexDirection: "row", alignItems: "flex-end", gap: 2 },
+  flower: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: "#6B3A2A" },
+  flowerTall: { width: 12, height: 12, marginBottom: 2 },
+  phones: { position: "absolute", top: "18%", width: "84%", height: "36%" },
+  phoneBand: {
+    position: "absolute",
+    top: 0,
+    left: "18%",
+    right: "18%",
+    height: 8,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderWidth: 3,
+    borderColor: "#6B3A2A",
+    borderBottomWidth: 0,
+  },
+  phoneCup: {
+    position: "absolute",
+    top: 8,
+    width: 14,
+    height: 16,
+    borderRadius: 6,
+    backgroundColor: "#6B3A2A",
+  },
+  halo: {
+    position: "absolute",
+    top: "1%",
+    width: "36%",
+    height: "14%",
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: "#F2C14E",
+    backgroundColor: "rgba(255, 226, 122, 0.35)",
+  },
+  beanie: { position: "absolute", top: "0%", width: "46%", alignItems: "center" },
+  pom: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#F28AA4", borderWidth: 1, borderColor: "#6B3A2A", zIndex: 1 },
+  beanieCap: {
+    marginTop: -4,
+    width: "100%",
+    height: 16,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    backgroundColor: "#7EB6E8",
+    borderWidth: 2,
+    borderColor: "#6B3A2A",
+  },
 });

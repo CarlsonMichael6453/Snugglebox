@@ -25,8 +25,16 @@ import {
   mochiById,
   type MochiColor,
 } from "@/data/creatures";
-import { BOND_MAX, SHELF_MAX, accessoryUnlocked, isAccessoryId } from "@/game/accessories";
+import { BOND_MAX, SHOP_ACCESSORIES, canWearAccessory, isWearable, shelfLimit } from "@/game/accessories";
 import { boxById, isBoxId, type BoxDef, type BoxId, type BoxRate } from "@/game/boxes";
+import {
+  BONUS_BOX_CAP,
+  CLASSIC_MOCHI_ID,
+  CRAFT_COST,
+  ROOM_THEMES,
+  isRoomId,
+  type RoomId,
+} from "@/game/shop";
 
 export type Pose = 1 | 2;
 
@@ -80,8 +88,20 @@ export type GameState = {
   bonds: Record<string, number>;
   /** Accessory currently worn by a pal. */
   accessories: Record<string, string>;
-  /** Up to SHELF_MAX favorite pals hanging out in the playroom, in order. */
+  /** Favorite pals hanging out in the playroom, in order. */
   shelf: string[];
+  /** Playroom backdrop. Cozy Pastel is always free. */
+  room: RoomId;
+  /** Paid room themes the player has unlocked. Pastel is not stored here. */
+  rooms: string[];
+  /** Shop cosmetics the player has bought. Any owned pal can wear them. */
+  cosmetics: string[];
+  /** Web preview of the one-time Cozy Supporter Pass. */
+  cozyPass: boolean;
+  /** Calendar day the bonus-box count below belongs to. */
+  bonusBoxDay: string | null;
+  /** Opt-in bonus classic boxes claimed on bonusBoxDay. Capped at 3. */
+  bonusBoxesToday: number;
 };
 
 export type Presentation = {
@@ -129,6 +149,12 @@ export function initialState(): GameState {
     bonds: {},
     accessories: {},
     shelf: [],
+    room: "pastel",
+    rooms: [],
+    cosmetics: [],
+    cozyPass: false,
+    bonusBoxDay: null,
+    bonusBoxesToday: 0,
   };
 }
 
@@ -256,19 +282,33 @@ function sanitizeBonds(value: unknown, owned: Record<string, CreatureProgress>):
   return next;
 }
 
-function sanitizeAccessories(value: unknown, bonds: Record<string, number>): Record<string, string> {
+function sanitizeIdList(value: unknown, allowed: readonly string[]): string[] {
+  if (!Array.isArray(value)) return [];
+  const next: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !allowed.includes(item) || next.includes(item)) continue;
+    next.push(item);
+  }
+  return next;
+}
+
+function sanitizeAccessories(
+  value: unknown,
+  bonds: Record<string, number>,
+  cosmetics: readonly string[],
+): Record<string, string> {
   if (!value || typeof value !== "object") return {};
   const next: Record<string, string> = {};
   for (const creature of CREATURES) {
     const raw = (value as Record<string, unknown>)[creature.id];
-    if (typeof raw !== "string" || !isAccessoryId(raw)) continue;
-    if (!accessoryUnlocked(raw, bonds[creature.id] ?? 0)) continue;
+    if (typeof raw !== "string" || !isWearable(raw)) continue;
+    if (!canWearAccessory(raw, bonds[creature.id] ?? 0, cosmetics)) continue;
     next[creature.id] = raw;
   }
   return next;
 }
 
-function sanitizeShelf(value: unknown, owned: Record<string, CreatureProgress>): string[] {
+function sanitizeShelf(value: unknown, owned: Record<string, CreatureProgress>, limit: number): string[] {
   if (!Array.isArray(value)) return [];
   const next: string[] = [];
   for (const item of value) {
@@ -276,7 +316,7 @@ function sanitizeShelf(value: unknown, owned: Record<string, CreatureProgress>):
     const id = currentCreatureId(item);
     if (!owned[id] || next.includes(id)) continue;
     next.push(id);
-    if (next.length === SHELF_MAX) break;
+    if (next.length === limit) break;
   }
   return next;
 }
@@ -292,6 +332,13 @@ export function sanitizeState(raw: unknown): GameState {
   let streak = Math.max(0, Math.min(9999, Math.floor(asNumber(saved.streak, 0))));
   if (saved.streak == null && lastGiftDay) streak = 1;
   const bonds = sanitizeBonds(saved.bonds, creatures);
+  const cozyPass = saved.cozyPass === true;
+  const cosmetics = sanitizeIdList(saved.cosmetics, SHOP_ACCESSORIES.map((item) => item.id));
+  const rooms = sanitizeIdList(saved.rooms, ROOM_THEMES.filter((room) => room.cost > 0).map((room) => room.id));
+  const room = typeof saved.room === "string" && isRoomId(saved.room) && (saved.room === "pastel" || rooms.includes(saved.room))
+    ? saved.room
+    : "pastel";
+  const bonusBoxDay = sanitizeDay(saved.bonusBoxDay);
   return {
     stardust: Math.max(0, Math.floor(asNumber(saved.stardust, base.stardust))),
     pity: Math.max(0, Math.min(PITY_THRESHOLD, Math.floor(asNumber(saved.pity, 0)))),
@@ -317,8 +364,16 @@ export function sanitizeState(raw: unknown): GameState {
     streak,
     goldenTickets: Math.max(0, Math.min(99, Math.floor(asNumber(saved.goldenTickets, 0)))),
     bonds,
-    accessories: sanitizeAccessories(saved.accessories, bonds),
-    shelf: sanitizeShelf(saved.shelf, creatures),
+    accessories: sanitizeAccessories(saved.accessories, bonds, cosmetics),
+    shelf: sanitizeShelf(saved.shelf, creatures, shelfLimit(cozyPass)),
+    room,
+    rooms,
+    cosmetics,
+    cozyPass,
+    bonusBoxDay,
+    bonusBoxesToday: bonusBoxDay
+      ? Math.max(0, Math.min(BONUS_BOX_CAP, Math.floor(asNumber(saved.bonusBoxesToday, 0))))
+      : 0,
   };
 }
 
@@ -326,10 +381,21 @@ export function freeBoxReady(state: GameState, now: number): boolean {
   return msUntilFreeBox(state, now) === 0;
 }
 
+/** Cozy Pass shortens the free classic box from 4 hours to 2. */
+export function cooldownMs(state: GameState): number {
+  return state.cozyPass ? FREE_BOX_COOLDOWN_MS / 2 : FREE_BOX_COOLDOWN_MS;
+}
+
 /** Never longer than one cooldown, even if the device clock was set back. */
 export function msUntilFreeBox(state: GameState, now: number): number {
   if (state.lastFreeClaimAt == null) return 0;
-  return Math.max(0, Math.min(FREE_BOX_COOLDOWN_MS, FREE_BOX_COOLDOWN_MS - (now - state.lastFreeClaimAt)));
+  const cap = cooldownMs(state);
+  return Math.max(0, Math.min(cap, cap - (now - state.lastFreeClaimAt)));
+}
+
+export function bonusBoxesLeft(state: GameState, now: number): number {
+  const used = state.bonusBoxDay === dayKey(now) ? state.bonusBoxesToday : 0;
+  return Math.max(0, BONUS_BOX_CAP - used);
 }
 
 /** The calendar day on this device, as YYYY-MM-DD. The daily gift and snuggles reset with it. */
@@ -473,7 +539,7 @@ export function toggleShelf(state: GameState, creatureId: string): GameState {
   if (state.shelf.includes(creatureId)) {
     return { ...state, shelf: state.shelf.filter((id) => id !== creatureId) };
   }
-  if (state.shelf.length >= SHELF_MAX) return state;
+  if (state.shelf.length >= shelfLimit(state.cozyPass)) return state;
   return { ...state, shelf: [...state.shelf, creatureId] };
 }
 
@@ -486,10 +552,84 @@ export function equipAccessory(state: GameState, creatureId: string, accessoryId
     delete accessories[creatureId];
     return { ...state, accessories };
   }
-  if (!accessoryUnlocked(accessoryId, state.bonds[creatureId] ?? 0)) return state;
+  if (!canWearAccessory(accessoryId, state.bonds[creatureId] ?? 0, state.cosmetics)) return state;
   if (accessories[creatureId] === accessoryId) return state;
   accessories[creatureId] = accessoryId;
   return { ...state, accessories };
+}
+
+export function buyCosmetic(state: GameState, id: string): GameState | null {
+  const item = SHOP_ACCESSORIES.find((entry) => entry.id === id);
+  if (!item || state.cosmetics.includes(item.id) || state.stardust < item.cost) return null;
+  return { ...state, stardust: state.stardust - item.cost, cosmetics: [...state.cosmetics, item.id] };
+}
+
+export function buyRoom(state: GameState, id: string): GameState | null {
+  const room = ROOM_THEMES.find((entry) => entry.id === id);
+  if (!room || room.cost === 0 || state.rooms.includes(room.id) || state.stardust < room.cost) return null;
+  return { ...state, stardust: state.stardust - room.cost, rooms: [...state.rooms, room.id] };
+}
+
+export function selectRoom(state: GameState, id: string): GameState {
+  if (!isRoomId(id)) return state;
+  if (id !== "pastel" && !state.rooms.includes(id)) return state;
+  if (state.room === id) return state;
+  return { ...state, room: id };
+}
+
+/** Demo switch for the Cozy Supporter Pass. Turning it off tucks a sixth pal away. */
+export function setCozyPass(state: GameState, on: boolean): GameState {
+  if (state.cozyPass === on) return state;
+  const next = { ...state, cozyPass: on };
+  if (!on && next.shelf.length > shelfLimit(false)) {
+    next.shelf = next.shelf.slice(0, shelfLimit(false));
+  }
+  return next;
+}
+
+/**
+ * Spend stardust to meet a pal who is still missing. Look 1 is unlocked.
+ * Mochi Bun also comes with the classic Vanilla bake.
+ */
+export function craftPal(state: GameState, creatureId: string, now: number): PullOutcome | null {
+  const creature = creatureById(creatureId);
+  if (!creature) return null;
+  if ((state.creatures[creature.id]?.poses.length ?? 0) > 0) return null;
+  const cost = CRAFT_COST[creature.tier];
+  if (state.stardust < cost) return null;
+  const mochi = creature.id === MOCHI_ID;
+  const hadColor = mochi && (state.mochiColors[CLASSIC_MOCHI_ID] ?? 0) > 0;
+  const fresh = [...state.fresh, `c:${creature.id}`, `p:${creature.id}:1`];
+  if (mochi && !hadColor) fresh.push(`m:${CLASSIC_MOCHI_ID}`);
+  const next: GameState = {
+    ...state,
+    stardust: state.stardust - cost,
+    creatures: { ...state.creatures, [creature.id]: { poses: [1], pulls: 1 } },
+    mochiColors: mochi
+      ? { ...state.mochiColors, [CLASSIC_MOCHI_ID]: (state.mochiColors[CLASSIC_MOCHI_ID] ?? 0) + 1 }
+      : state.mochiColors,
+    fresh,
+    recent: [
+      { creatureId: creature.id, pose: 1 as Pose, tier: creature.tier, mochiColorId: mochi ? CLASSIC_MOCHI_ID : undefined, at: now },
+      ...state.recent,
+    ].slice(0, 12),
+  };
+  return {
+    state: next,
+    presentation: {
+      creatureId: creature.id,
+      tier: creature.tier,
+      pose: 1,
+      mochiColorId: mochi ? CLASSIC_MOCHI_ID : undefined,
+      isNewCreature: true,
+      isNewPose: true,
+      isNewColor: mochi && !hadColor,
+      stardustGained: 0,
+      pityTriggered: false,
+      usedFreeBox: false,
+      headline: "Crafted with care",
+    },
+  };
 }
 
 export type OpenTerms = {
@@ -716,11 +856,18 @@ function headlineFor(input: {
   return "Already snuggled";
 }
 
-export function performPull(state: GameState, rng: () => number, now: number): PullOutcome | null {
-  const box = boxById(state.selectedBox);
-  const usedFreeBox = box.freeEveryCooldown && freeBoxReady(state, now);
-  const usedTicket = !usedFreeBox && box.takesGoldenTicket && state.goldenTickets > 0;
-  if (!usedFreeBox && !usedTicket && state.stardust < box.cost) return null;
+export function performPull(
+  state: GameState,
+  rng: () => number,
+  now: number,
+  options?: { bonus?: boolean },
+): PullOutcome | null {
+  const bonus = options?.bonus === true;
+  if (bonus && bonusBoxesLeft(state, now) <= 0) return null;
+  const box = bonus ? boxById("classic") : boxById(state.selectedBox);
+  const usedFreeBox = !bonus && box.freeEveryCooldown && freeBoxReady(state, now);
+  const usedTicket = !bonus && !usedFreeBox && box.takesGoldenTicket && state.goldenTickets > 0;
+  if (!bonus && !usedFreeBox && !usedTicket && state.stardust < box.cost) return null;
 
   let tier = tierFromRoll(rng(), box.rates);
   let pityTriggered = false;
@@ -749,7 +896,9 @@ export function performPull(state: GameState, rng: () => number, now: number): P
     stardustGained += DUPE_STARDUST[tier];
   }
 
-  const cost = usedFreeBox || usedTicket ? 0 : box.cost;
+  const cost = bonus || usedFreeBox || usedTicket ? 0 : box.cost;
+  const today = dayKey(now);
+  const bonusUsed = state.bonusBoxDay === today ? state.bonusBoxesToday : 0;
   const poses = [...new Set([...(previous?.poses ?? []), pose])].sort() as Pose[];
   const fresh = [...state.fresh];
   if (!hadCreature) fresh.push(`c:${creature.id}`);
@@ -764,6 +913,8 @@ export function performPull(state: GameState, rng: () => number, now: number): P
     totalPulls: state.totalPulls + 1,
     lastFreeClaimAt: usedFreeBox ? now : state.lastFreeClaimAt,
     goldenTickets: usedTicket ? state.goldenTickets - 1 : state.goldenTickets,
+    bonusBoxDay: bonus ? today : state.bonusBoxDay,
+    bonusBoxesToday: bonus ? bonusUsed + 1 : state.bonusBoxesToday,
     creatures: {
       ...state.creatures,
       [creature.id]: { poses, pulls: (previous?.pulls ?? 0) + 1 },
