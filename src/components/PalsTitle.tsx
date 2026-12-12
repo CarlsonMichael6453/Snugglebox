@@ -2,26 +2,54 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { palsTitle } from "@/game/logic";
 import { useType } from "@/state/GameContext";
+import { chocolate } from "@/theme";
 
 const BLUE = "#9FD8FF";
 const PINK = "#FFB6D9";
-// The tab label is small, so it gets deeper shades of the same two colors to stay readable.
-const TAB_BLUE = "#2E7FBF";
-const TAB_PINK = "#C94F86";
-const HALO = [
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-  [0, 1],
-] as const;
+
+const HALO: { x: number; y: number; color: string }[] = [
+  { x: -2, y: 0, color: chocolate },
+  { x: 2, y: 0, color: chocolate },
+  { x: 0, y: -2, color: chocolate },
+  { x: 0, y: 2, color: chocolate },
+  { x: -1.5, y: -1.5, color: chocolate },
+  { x: 1.5, y: -1.5, color: chocolate },
+  { x: -1.5, y: 1.5, color: chocolate },
+  { x: 1.5, y: 1.5, color: chocolate },
+  { x: -1, y: 0, color: "#FFFFFF" },
+  { x: 1, y: 0, color: "#FFFFFF" },
+  { x: 0, y: -1, color: "#FFFFFF" },
+  { x: 0, y: 1, color: "#FFFFFF" },
+];
+
+const TAB_HALO: { x: number; y: number; color: string }[] = [
+  { x: -1.5, y: 0, color: chocolate },
+  { x: 1.5, y: 0, color: chocolate },
+  { x: 0, y: -1.5, color: chocolate },
+  { x: 0, y: 1.5, color: chocolate },
+  { x: -1, y: 0, color: "#FFFFFF" },
+  { x: 1, y: 0, color: "#FFFFFF" },
+  { x: 0, y: -1, color: "#FFFFFF" },
+  { x: 0, y: 1, color: "#FFFFFF" },
+];
 
 const USE_NATIVE_DRIVER = Platform.OS !== "web";
 
 function fittedSize(available: number, chars: number, preferred: number, min: number): number {
   if (available <= 0 || chars <= 0) return preferred;
-  const natural = chars * preferred * 0.66;
+  // Fredoka is wide. Estimating high keeps a long name on one line instead of wrapping letters.
+  const widthFactor = 0.92;
+  const natural = chars * preferred * widthFactor;
   if (natural <= available) return preferred;
-  return Math.max(min, Math.floor(available / (chars * 0.66)));
+  return Math.max(min, Math.floor(available / (chars * widthFactor)));
+}
+
+function coloredLetters(label: string, fontSize: number) {
+  return Array.from(label).map((char, index) => (
+    <Text key={`${char}-${index}`} style={{ color: index % 2 === 0 ? BLUE : PINK, fontSize }}>
+      {char}
+    </Text>
+  ));
 }
 
 export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "screen" }) {
@@ -31,13 +59,14 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
   const label = palsTitle(name);
   const letters = Array.from(label);
   const clock = useRef(new Animated.Value(0)).current;
-  const preferred = variant === "tab" ? 14 : 32;
+  const preferred = variant === "tab" ? 13 : 32;
   const min = variant === "tab" ? 11 : 16;
-  const amplitude = variant === "tab" ? 3 : 6;
-  const available = variant === "tab" ? Math.min(windowWidth, 520) / 2 - 28 : measured;
+  const amplitude = variant === "screen" ? 6 : 0;
+  const available = variant === "tab" ? Math.min(windowWidth, 520) / 3 - 36 : measured;
   const fontSize = fittedSize(available, letters.length, preferred, min);
 
   useEffect(() => {
+    if (variant !== "screen") return;
     const loop = Animated.loop(
       Animated.timing(clock, {
         toValue: 1,
@@ -48,7 +77,7 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
     );
     loop.start();
     return () => loop.stop();
-  }, [clock]);
+  }, [clock, variant]);
 
   const offsets = useMemo(
     () =>
@@ -62,20 +91,42 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
     [amplitude, clock, label],
   );
 
+  if (variant === "tab") {
+    const textStyle = {
+      fontFamily: type.display,
+      fontSize,
+      lineHeight: Math.round(fontSize * 1.15),
+      textAlign: "center" as const,
+      ...(Platform.OS === "android" ? { includeFontPadding: false } : null),
+    };
+    return (
+      <View style={styles.tabSlot}>
+        {TAB_HALO.map((halo, index) => (
+          <Text
+            key={index}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[textStyle, styles.tabLayer, { color: halo.color, transform: [{ translateX: halo.x }, { translateY: halo.y }] }]}
+          >
+            {label}
+          </Text>
+        ))}
+        <Text numberOfLines={1} ellipsizeMode="tail" style={textStyle}>
+          {coloredLetters(label, fontSize)}
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.row, variant === "screen" && styles.screenRow, { paddingTop: amplitude + 1 }]}
-      onLayout={(event) => {
-        if (variant === "screen") setMeasured(event.nativeEvent.layout.width);
-      }}
+      style={[styles.row, styles.screenRow, { paddingTop: amplitude + 2 }]}
+      onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}
     >
       {letters.map((char, index) => {
-        const color = variant === "tab" ? (index % 2 === 0 ? TAB_BLUE : TAB_PINK) : index % 2 === 0 ? BLUE : PINK;
-        if (char === " ") {
-          return <View key={`space-${index}`} style={{ width: fontSize * 0.34 }} />;
-        }
+        if (char === " ") return <View key={`space-${index}`} style={{ width: fontSize * 0.34 }} />;
         const textStyle = {
           fontFamily: type.display,
           fontSize,
@@ -85,27 +136,12 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
         return (
           <Animated.View key={`${char}-${index}`} style={{ transform: [{ translateY: offsets[index] }] }}>
             <View>
-              {HALO.map(([x, y], haloIndex) => (
-                <Text
-                  key={haloIndex}
-                  accessible={false}
-                  style={[textStyle, styles.halo, { left: x, top: y, color: "#FFFFFF" }]}
-                >
+              {HALO.map((halo, haloIndex) => (
+                <Text key={haloIndex} accessible={false} style={[textStyle, styles.halo, { left: halo.x, top: halo.y, color: halo.color }]}>
                   {char}
                 </Text>
               ))}
-              <Text
-                accessible={false}
-                style={[
-                  textStyle,
-                  {
-                    color,
-                    textShadowColor: "rgba(255,255,255,0.98)",
-                    textShadowOffset: { width: 0, height: 1 },
-                    textShadowRadius: 4,
-                  },
-                ]}
-              >
+              <Text accessible={false} style={[textStyle, { color: index % 2 === 0 ? BLUE : PINK }]}>
                 {char}
               </Text>
             </View>
@@ -117,12 +153,24 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
 }
 
 const styles = StyleSheet.create({
+  tabSlot: {
+    width: "100%",
+    minWidth: 0,
+    height: 22,
+    justifyContent: "center",
+  },
+  tabLayer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+  },
   row: {
     flexDirection: "row",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
     justifyContent: "center",
     alignItems: "flex-end",
     maxWidth: "100%",
+    overflow: "hidden",
   },
   screenRow: {
     width: "100%",

@@ -17,7 +17,6 @@ import {
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
   GAME_NAME,
-  GAME_URL,
   MOCHI_COLOR_PITY,
   NEW_FRIEND_BONUS,
   PITY_THRESHOLD,
@@ -29,13 +28,17 @@ import {
   TIERS,
 } from "@/config";
 import { MOCHI_COLORS, creatureById, mochiById } from "@/data/creatures";
-import { canOpenBox, clampName, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
-import { canBuzz, shareText } from "@/game/share";
+import { ACCESSORIES, accessoryUnlocked } from "@/game/accessories";
+import { clampName, openTerms, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
+import { shareCardNote, sharePalCard } from "@/game/shareCard";
+import { canBuzz } from "@/game/share";
+import { CuteIcon } from "@/components/CuteIcon";
+import { PalArt } from "@/components/PalArt";
 import { CreatureArt } from "@/components/CreatureArt";
 import { EnjoyPrompt, FeedbackSheet } from "@/components/FeedbackSheet";
 import { BackupSheet, GoalsSheet, MilestoneSheet, MysterySheet } from "@/components/MoreSheets";
 import { useGame, useType } from "@/state/GameContext";
-import { colors, tierStyle } from "@/theme";
+import { chocolate, colors, sticker, tierStyle } from "@/theme";
 
 const USE_NATIVE_DRIVER = Platform.OS !== "web";
 
@@ -88,19 +91,23 @@ function RevealCard() {
   const color = card.mochiColorId ? mochiById(card.mochiColorId) : undefined;
   const style = tierStyle[card.tier];
   const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
-  const affordable = canOpenBox(game.state, game.now);
+  const terms = openTerms(game.state, game.now);
+  const affordable = terms.ok;
   // Short screens get a smaller picture, so the buttons never fall off the bottom.
   const artSize = Math.round(Math.max(110, Math.min(220, height - 350)));
-  const who = color && creature ? `a ${color.name} ${creature.name}` : (creature?.name ?? "a new friend");
 
   const share = () => {
     game.tap();
-    const words = card.isNewCreature ? `I just met ${who} in ${GAME_NAME}!` : `${who} popped out of my ${GAME_NAME}!`;
-    void shareText(words.charAt(0).toUpperCase() + words.slice(1), GAME_URL).then((result) => {
-      if (result === "copied") setShareNote("Ready to paste");
-      else if (result === "failed") setShareNote("Couldn't share this time");
-      else setShareNote(null);
-    });
+    void sharePalCard({
+      creatureId: card.creatureId,
+      pose: card.pose,
+      mochiColorId: card.mochiColorId,
+      tier: card.tier,
+      name: creature?.name ?? "Friend",
+      look: card.mochiColorId ? `${color?.name ?? "Mochi"} · look ${card.pose}` : `Look ${card.pose} of 2`,
+      owner: game.state.playerName,
+      accessoryId: game.state.accessories[card.creatureId],
+    }).then((result) => setShareNote(shareCardNote(result)));
   };
 
   return (
@@ -109,10 +116,11 @@ function RevealCard() {
         <View style={[styles.badge, { backgroundColor: style.bg }]}>
           <Text style={[styles.badgeText, { color: style.fg, fontFamily: type.strong }]}>{TIER_LABEL[card.tier]}</Text>
         </View>
-        <CreatureArt
+        <PalArt
           creatureId={card.creatureId}
           pose={card.pose}
           colorId={card.mochiColorId}
+          accessoryId={game.state.accessories[card.creatureId]}
           style={[styles.revealArt, { width: artSize, height: artSize }]}
         />
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
@@ -137,7 +145,7 @@ function RevealCard() {
             onPress={game.openAnother}
           >
             <Text style={[styles.primaryText, { fontFamily: type.display }]}>
-              {affordable ? "Open another" : `Need ✦ ${BOX_COST}`}
+              {affordable ? "Open another" : `Need ✦ ${terms.cost}`}
             </Text>
           </Pressable>
         </View>
@@ -156,6 +164,7 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
   const progress = game.state.creatures[creatureId];
   const [pose, setPose] = useState<Pose>(progress?.poses.includes(1) ? 1 : 2);
   const [thanks, setThanks] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const squish = useRef(new Animated.Value(1)).current;
   if (!creature || !progress) return null;
   const owned = progress.poses.includes(pose);
@@ -178,9 +187,41 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
         <View style={[styles.badge, { backgroundColor: palette.bg, alignSelf: "flex-start" }]}>
           <Text style={[styles.badgeText, { color: palette.fg, fontFamily: type.strong }]}>{TIER_LABEL[creature.tier]}</Text>
         </View>
-        <Animated.View style={{ transform: [{ scale: squish }] }}>
-          <CreatureArt creatureId={creature.id} pose={pose} locked={!owned} style={styles.detailArt} />
+        <Animated.View style={{ transform: [{ scale: squish }], alignSelf: "center" }}>
+          <PalArt
+            creatureId={creature.id}
+            pose={pose}
+            locked={!owned}
+            accessoryId={game.state.accessories[creature.id]}
+            style={styles.detailArt}
+          />
         </Animated.View>
+        <View style={styles.hearts}>
+          {ACCESSORIES.map((item) => (
+            <CuteIcon key={item.id} name="heart" size={22} color={(game.state.bonds[creature.id] ?? 0) >= item.hearts ? "#E15B7A" : "#E4D3C2"} />
+          ))}
+        </View>
+        <View style={styles.accessoryRow}>
+          {ACCESSORIES.map((item) => {
+            const unlocked = accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
+            const wearing = game.state.accessories[creature.id] === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={unlocked ? `${wearing ? "Take off" : "Wear"} ${item.name}` : `${item.name}, needs ${item.hearts} hearts`}
+                disabled={!unlocked}
+                onPress={() => game.equipAccessory(creature.id, wearing ? null : item.id)}
+                style={[styles.accessory, wearing && styles.accessoryOn, !unlocked && styles.accessoryLocked]}
+              >
+                <Text style={[styles.accessoryName, { fontFamily: type.strong }]}>{item.name}</Text>
+                <Text style={[styles.accessoryMeta, { fontFamily: type.body }]}>
+                  {unlocked ? (wearing ? "Wearing" : "Wear") : `${item.hearts} hearts`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={styles.poseRow}>
           {([1, 2] as Pose[]).map((look) => (
             <Pressable
@@ -230,6 +271,25 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
               : "Snuggles are always free. The stardust comes back tomorrow.")}
           {thanks && left > 0 ? `  ${left} more with stardust today.` : ""}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share this friend"
+          onPress={() => {
+            game.tap();
+            void sharePalCard({
+              creatureId: creature.id,
+              pose,
+              tier: creature.tier,
+              name: creature.name,
+              look: `Look ${pose} of 2`,
+              owner: game.state.playerName,
+              accessoryId: game.state.accessories[creature.id],
+            }).then((result) => setShareNote(shareCardNote(result)));
+          }}
+          style={styles.shareLink}
+        >
+          <Text style={[styles.shareText, { fontFamily: type.strong }]}>{shareNote ?? "Share"}</Text>
+        </Pressable>
         <Pressable accessibilityRole="button" style={styles.primary} onPress={() => game.setOverlay(null)}>
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Close</Text>
         </Pressable>
@@ -431,17 +491,38 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     backgroundColor: colors.card,
     borderRadius: 28,
-    borderWidth: 3,
+    borderWidth: 4,
+    borderColor: chocolate,
     padding: 18,
     alignItems: "center",
+    ...sticker,
   },
   sheet: {
     width: "100%",
     maxWidth: 440,
     backgroundColor: colors.card,
     borderRadius: 28,
+    borderWidth: 4,
+    borderColor: chocolate,
     padding: 18,
+    ...sticker,
   },
+  hearts: { flexDirection: "row", gap: 4, marginTop: 8, justifyContent: "center" },
+  accessoryRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center", marginTop: 10 },
+  accessory: {
+    width: "47%",
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: "#E4CDB8",
+    backgroundColor: "#FFF6EE",
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  accessoryOn: { borderColor: chocolate, backgroundColor: "#F8D0D8" },
+  accessoryLocked: { opacity: 0.45 },
+  accessoryName: { color: colors.ink, fontSize: 13 },
+  accessoryMeta: { color: colors.inkSoft, fontSize: 11, marginTop: 2 },
   sheetScroll: { width: "100%", maxWidth: 440, maxHeight: "86%" },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { fontSize: 12, letterSpacing: 0.4 },

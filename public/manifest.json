@@ -1,7 +1,7 @@
 {
   "name": "Snugglebox",
   "short_name": "Snugglebox",
-  "description": "A little box. A new friend. Open mystery boxes and collect 29 cuddly pals.",
+  "description": "A little box. A new friend. Open mystery boxes and collect 33 cuddly pals.",
   "start_url": "/Snugglebox/",
   "scope": "/Snugglebox/",
   "display": "standalone",

@@ -8,6 +8,7 @@ import { Nunito_700Bold, Nunito_800ExtraBold } from "@expo-google-fonts/nunito";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GAME_NAME } from "@/config";
 import { GameOverlays } from "@/components/Overlays";
+import { PastelSky } from "@/components/PastelSky";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { GameProvider, useGame } from "@/state/GameContext";
 import { colors } from "@/theme";
@@ -39,8 +40,8 @@ export default function RootLayout() {
     const style = document.createElement("style");
     style.id = id;
     style.textContent =
-      "html,body,#root{height:100%;margin:0;background:#F6EFE4;}" +
-      "html,body{overscroll-behavior:none;}" +
+      "html,body,#root{height:100%;margin:0;background:#FDE4F2;overflow:hidden;}" +
+      "html,body{overscroll-behavior:none;max-width:100%;}" +
       "body{overflow:hidden;}" +
       "*{-webkit-tap-highlight-color:transparent;}" +
       // pinch-zoom lets two fingers zoom, and still stops one finger from dragging the whole page.
@@ -68,8 +69,11 @@ function Hydrated() {
   if (!state.playerName) return <WelcomeScreen />;
   return (
     <View style={styles.root}>
-      <Slot />
-      <GameOverlays />
+      <PastelSky />
+      <View style={styles.stage}>
+        <Slot />
+        <GameOverlays />
+      </View>
     </View>
   );
 }
@@ -84,7 +88,8 @@ function Boot() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.desk },
+  root: { flex: 1, backgroundColor: "#FDE4F2" },
+  stage: { flex: 1 },
   boot: {
     flex: 1,
     backgroundColor: colors.bg,

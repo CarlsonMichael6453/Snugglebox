@@ -1,10 +1,11 @@
 import { Tabs } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CuteIcon } from "@/components/CuteIcon";
 import { PalsTitle } from "@/components/PalsTitle";
 import { palsTitle } from "@/game/logic";
 import { useGame, useType } from "@/state/GameContext";
-import { colors, useWide } from "@/theme";
+import { chocolate, colors, useWide } from "@/theme";
 
 export default function GameLayout() {
   const wide = useWide();
@@ -20,40 +21,42 @@ export default function GameLayout() {
           screenListeners={{ tabPress: tap }}
           screenOptions={{
             headerShown: false,
-            tabBarStyle: wide
-              ? { display: "none" }
-              : {
-                  backgroundColor: colors.card,
-                  borderTopColor: colors.line,
-                  height: 88 + insets.bottom,
-                  paddingBottom: insets.bottom,
-                  paddingTop: 4,
-                },
+            tabBarStyle: {
+              backgroundColor: colors.card,
+              borderTopColor: chocolate,
+              borderTopWidth: 3,
+              height: (wide ? 64 : 84) + insets.bottom,
+              paddingBottom: insets.bottom,
+              paddingTop: 4,
+            },
             tabBarActiveTintColor: colors.coralDeep,
             tabBarInactiveTintColor: colors.inkSoft,
-            tabBarLabelStyle: { fontFamily: type.body, fontSize: 13 },
+            tabBarLabelStyle: { fontFamily: type.body, fontSize: 12 },
+            tabBarItemStyle: { flex: 1, minWidth: 0 },
           }}
         >
           <Tabs.Screen
             name="index"
             options={{
               title: "Box",
-              tabBarIcon: ({ color }) => <View style={[styles.boxIcon, { borderColor: color }]} />,
+              tabBarIcon: ({ color }) => <CuteIcon name="gift" size={26} color={typeof color === "string" ? color : chocolate} />,
+            }}
+          />
+          <Tabs.Screen
+            name="shelf"
+            options={{
+              title: "Shelf",
+              tabBarIcon: ({ color }) => <CuteIcon name="shelf" size={26} color={typeof color === "string" ? color : chocolate} />,
             }}
           />
           <Tabs.Screen
             name="collection"
             options={{
               title: pals,
+              href: wide ? null : undefined,
               tabBarAccessibilityLabel: pals,
-              tabBarLabel: () =>
-                state.playerName ? <PalsTitle name={state.playerName} variant="tab" /> : pals,
-              tabBarIcon: ({ color }) => (
-                <View style={styles.paws}>
-                  <View style={[styles.paw, { backgroundColor: color }]} />
-                  <View style={[styles.paw, { backgroundColor: color }]} />
-                </View>
-              ),
+              tabBarLabel: () => (state.playerName ? <PalsTitle name={state.playerName} variant="tab" /> : pals),
+              tabBarIcon: ({ color }) => <CuteIcon name="paw" size={26} color={typeof color === "string" ? color : chocolate} />,
             }}
           />
         </Tabs>
@@ -63,10 +66,7 @@ export default function GameLayout() {
 }
 
 const styles = StyleSheet.create({
-  desk: { flex: 1, backgroundColor: colors.desk, alignItems: "center" },
-  frame: { flex: 1, width: "100%", maxWidth: 520, backgroundColor: colors.bg },
+  desk: { flex: 1, alignItems: "center" },
+  frame: { flex: 1, width: "100%", maxWidth: 520, overflow: "hidden" },
   frameWide: { maxWidth: 1100 },
-  boxIcon: { width: 16, height: 14, borderWidth: 2, borderRadius: 3 },
-  paws: { flexDirection: "row", gap: 3 },
-  paw: { width: 7, height: 7, borderRadius: 4 },
 });

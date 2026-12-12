@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   BOX_COST,
   DAILY_GIFT,
@@ -11,10 +12,14 @@ import {
   SNUGGLE_DUST,
   SPARKLE_DUST,
 } from "../config.ts";
-import { CREATURES, MOCHI_COLORS, MOCHI_ID } from "../data/creatures.ts";
+import { CREATURES, MOCHI_COLORS, MOCHI_ID, creatureById } from "../data/creatures.ts";
+import { ACCESSORIES, BOND_MAX, accessoryUnlocked } from "./accessories.ts";
+import { BAKERY_POOL, BOXES, STARLIGHT_POOL, boxById, duplicateReturn } from "./boxes.ts";
 import {
   GOALS,
+  HIDDEN_PAL_NAME,
   NAME_LIMIT,
+  STREAK_REWARDS,
   albumGoalCrossed,
   albumStats,
   canOpenBox,
@@ -22,6 +27,7 @@ import {
   claimGift,
   claimGoal,
   dayKey,
+  equipAccessory,
   giftReady,
   goalById,
   goalProgress,
@@ -32,11 +38,15 @@ import {
   msUntilFreeBox,
   palsTitle,
   performPull,
+  previousDayKey,
   rareColorShare,
   sanitizeName,
   sanitizeState,
+  selectBox,
   snuggle,
   snugglesLeft,
+  streakView,
+  toggleShelf,
   type GameState,
   type Pose,
 } from "./logic.ts";
@@ -204,7 +214,10 @@ assert.equal(giftReady(gifted, lateNight), false);
 assert.equal(claimGift(gifted, lateNight), null, "a second gift on the same day pays nothing");
 const giftedAgain = claimGift(gifted, nextMorning);
 assert.ok(giftedAgain);
-assert.equal(giftedAgain.stardust, beforeGift.stardust + DAILY_GIFT * 2);
+assert.equal(giftedAgain.streak, 2);
+assert.equal(giftedAgain.stardust, beforeGift.stardust + DAILY_GIFT + STREAK_REWARDS[1].stardust);
+assert.equal(previousDayKey("2026-12-12"), "2026-12-11");
+assert.equal(previousDayKey("2026-03-01"), "2026-02-28");
 
 function withFriends(count: number, poses: Pose[] = [1]): GameState {
   const creatures: GameState["creatures"] = {};
@@ -420,5 +433,208 @@ const blank = decodeSave(encodeSave(initialState()));
 assert.ok(blank.ok);
 assert.equal(blank.state.stardust, initialState().stardust);
 assert.deepEqual(blank.state.creatures, {});
+
+// ---- Themed boxes, streaks, bonds, shelf, and save migration ----
+
+assert.equal(CREATURES.length, 33);
+assert.equal(HIDDEN_PAL_NAME, "???");
+const palsPhrase = `${CREATURES.length} cuddly pals`;
+const html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
+const manifest = readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8");
+assert.ok(html.includes(palsPhrase), "the page description should match the pal count");
+assert.equal(html.includes("29 cuddly"), false);
+assert.ok(manifest.includes(palsPhrase));
+
+for (const box of BOXES) {
+  const sum = box.rates.reduce((total, rate) => total + rate.chance, 0);
+  assert.equal(Math.round(sum * 1000), 1000, `${box.id} rates must sum to 1`);
+  assert.ok(duplicateReturn(box.rates) < box.cost * 0.9, `${box.id} pays for itself on duplicates`);
+  if (box.pool) {
+    for (const id of box.pool) assert.ok(creatureById(id), `${box.id} lists an unknown pal ${id}`);
+    for (const rate of box.rates) {
+      if (rate.chance === 0) continue;
+      const have = box.pool.some((id) => creatureById(id)?.tier === rate.tier);
+      assert.ok(have, `${box.id} posts ${rate.tier} odds with no pal of that rarity`);
+    }
+  }
+}
+assert.ok(BAKERY_POOL.includes("mochi-bun") && BAKERY_POOL.includes("toastie") && BAKERY_POOL.includes("sorbet"));
+assert.ok(BAKERY_POOL.includes("miso") && BAKERY_POOL.includes("marsh-mellow") && BAKERY_POOL.includes("pancake-the-otter"));
+assert.ok(STARLIGHT_POOL.includes("lumi") && STARLIGHT_POOL.includes("nebby") && STARLIGHT_POOL.includes("celeste"));
+assert.ok(STARLIGHT_POOL.includes("cloudpaw") && STARLIGHT_POOL.includes("frostfluff") && STARLIGHT_POOL.includes("goldie-dragonling"));
+
+const bakeryPull = performPull(
+  { ...initialState(), selectedBox: "bakery", stardust: 10_000, lastFreeClaimAt: 1 },
+  zeros(),
+  9_000,
+);
+assert.ok(bakeryPull);
+assert.ok(BAKERY_POOL.includes(bakeryPull.presentation.creatureId as (typeof BAKERY_POOL)[number]));
+assert.equal(bakeryPull.state.stardust, 10_000 - boxById("bakery").cost + bakeryPull.presentation.stardustGained);
+
+const brokeBakery = performPull({ ...initialState(), selectedBox: "bakery", stardust: 0 }, zeros(), 9_000);
+assert.equal(brokeBakery, null, "a themed box does not spend the classic free box");
+
+let goldenCommons = 0;
+for (let i = 0; i < 100; i += 1) {
+  const roll = i / 100;
+  let calls = 0;
+  const outcome = performPull(
+    { ...initialState(), selectedBox: "golden", stardust: 100_000, lastFreeClaimAt: 1, pity: 0 },
+    () => {
+      calls += 1;
+      return calls === 1 ? roll : 0;
+    },
+    9_100 + i,
+  );
+  assert.ok(outcome);
+  if (outcome.presentation.tier === "common") goldenCommons += 1;
+  assert.equal(outcome.state.stardust, 100_000 - 250 + outcome.presentation.stardustGained);
+}
+assert.equal(goldenCommons, 0, "the golden box never drops a common");
+
+const ticketed = performPull(
+  { ...initialState(), selectedBox: "golden", stardust: 0, goldenTickets: 1, lastFreeClaimAt: 0 },
+  zeros(),
+  9_500,
+);
+assert.ok(ticketed);
+assert.equal(ticketed.presentation.usedFreeBox, false);
+assert.equal(ticketed.state.goldenTickets, 0);
+assert.ok(ticketed.state.stardust > 0, "a ticket still pays the sprinkle");
+
+let themed = initialState();
+for (const id of ["bakery", "starlight", "golden"] as const) {
+  const pool = boxById(id).pool;
+  for (let i = 0; i < 400; i += 1) {
+    const outcome = performPull(
+      { ...themed, selectedBox: id, stardust: 100_000, lastFreeClaimAt: 1, pity: 0 },
+      Math.random,
+      20_000 + i,
+    );
+    assert.ok(outcome);
+    if (pool) assert.ok(pool.includes(outcome.presentation.creatureId), `${id} dropped ${outcome.presentation.creatureId}`);
+    themed = outcome.state;
+  }
+}
+
+// Seven days in a row, then a miss.
+let streakState = initialState();
+let cursor = morning;
+for (let day = 1; day <= 7; day += 1) {
+  const next = claimGift(streakState, cursor);
+  assert.ok(next);
+  assert.equal(next.streak, day);
+  assert.equal(next.goldenTickets, day === 7 ? 1 : 0);
+  const view = streakView(next, cursor);
+  assert.equal(view.claimedToday, true);
+  assert.equal(view.filled, ((day - 1) % 7) + 1);
+  streakState = next;
+  const [year, month, date] = dayKey(cursor).split("-").map(Number);
+  cursor = new Date(year, month - 1, date + 1, 9).getTime();
+}
+assert.equal(giftReady(streakState, cursor), true);
+const weekTwo = claimGift(streakState, cursor);
+assert.ok(weekTwo);
+assert.equal(weekTwo.streak, 8);
+assert.equal(weekTwo.goldenTickets, 1, "day 1 of the next week is stardust, not another golden box");
+assert.equal(streakView(weekTwo, cursor).filled, 1);
+const skipped = new Date(2026, 11, 12 + 10, 9).getTime();
+const restarted = claimGift(weekTwo, skipped);
+assert.ok(restarted);
+assert.equal(restarted.streak, 1);
+assert.equal(claimGift(restarted, skipped), null);
+
+// Snuggles fill hearts. After the meter is full and the day's dust is gone, nothing changes.
+let bonded = withFriends(2);
+const pal = CREATURES[0].id;
+const other = CREATURES[1].id;
+for (let i = 0; i < BOND_MAX; i += 1) {
+  const result = snuggle(bonded, pal, morning + i);
+  assert.equal(result.gained, SNUGGLE_DUST);
+  bonded = result.state;
+}
+assert.equal(bonded.bonds[pal], BOND_MAX);
+assert.equal(snuggle(bonded, pal, morning + 20).state, bonded);
+const stillFriends = snuggle(bonded, other, morning + 21);
+assert.equal(stillFriends.gained, 0, "the dust cap still holds");
+assert.equal(stillFriends.state.bonds[other], 1);
+assert.equal(stillFriends.state.stardust, bonded.stardust);
+for (const item of ACCESSORIES) {
+  assert.equal(accessoryUnlocked(item.id, item.hearts - 1), false);
+  assert.equal(accessoryUnlocked(item.id, item.hearts), true);
+}
+assert.equal(equipAccessory(bonded, pal, "star-crown").accessories[pal], "star-crown");
+const newbie = withFriends(1);
+assert.equal(equipAccessory(newbie, pal, "star-crown"), newbie, "a locked accessory stays off");
+const bare = equipAccessory(equipAccessory(bonded, pal, "tiny-bow"), pal, null);
+assert.equal(bare.accessories[pal], undefined);
+
+const shelved = toggleShelf(toggleShelf(withFriends(3), CREATURES[0].id), CREATURES[0].id);
+assert.deepEqual(shelved.shelf, []);
+let shelf = withFriends(8);
+for (let i = 0; i < 6; i += 1) shelf = toggleShelf(shelf, CREATURES[i].id);
+assert.equal(shelf.shelf.length, 5);
+assert.equal(toggleShelf(initialState(), pal).shelf.length, 0);
+assert.equal(selectBox(initialState(), "starlight").selectedBox, "starlight");
+assert.equal(selectBox(initialState(), "nope").selectedBox, "classic");
+
+// Older saves keep their pals and grow the new fields instead of dropping progress.
+const vintage = sanitizeState({
+  stardust: 480,
+  totalPulls: 12,
+  playerName: "Mia",
+  pity: 4,
+  lastGiftDay: "2026-12-12",
+  creatures: { miso: { poses: [1, 2], pulls: 2 }, toastie: { poses: [1], pulls: 1 } },
+  mochiColors: { vanilla: 3 },
+  goalsClaimed: ["friends-5"],
+});
+assert.equal(vintage.stardust, 480);
+assert.equal(vintage.pity, 4);
+assert.equal(vintage.playerName, "Mia");
+assert.deepEqual(vintage.creatures.miso, { poses: [1, 2], pulls: 2 });
+assert.equal(vintage.mochiColors.vanilla, 3);
+assert.deepEqual(vintage.goalsClaimed, ["friends-5"]);
+assert.equal(vintage.selectedBox, "classic");
+assert.equal(vintage.streak, 1, "a gift already collected counts as day 1");
+assert.equal(vintage.goldenTickets, 0);
+assert.deepEqual(vintage.bonds, {});
+assert.deepEqual(vintage.shelf, []);
+assert.equal(sanitizeState({ streak: 4, lastGiftDay: null }).streak, 4);
+assert.deepEqual(sanitizeState({ shelf: ["nobody", "miso", "miso"], creatures: {} }).shelf, []);
+const worn = sanitizeState({
+  creatures: { celeste: { poses: [1], pulls: 1 } },
+  bonds: { celeste: 2, toastie: 5 },
+  accessories: { celeste: "star-crown", toastie: "tiny-bow" },
+  shelf: ["celeste", "toastie"],
+});
+assert.equal(worn.accessories.celeste, undefined, "a crown needs five hearts");
+assert.equal(worn.bonds.toastie, undefined, "bonds only stick to pals you have met");
+assert.deepEqual(worn.shelf, ["celeste"]);
+assert.equal(worn.accessories["tiny-bow"], undefined);
+
+const keeper: GameState = {
+  ...withFriends(3),
+  playerName: "Pip",
+  stardust: 80,
+  selectedBox: "bakery",
+  streak: 6,
+  lastGiftDay: "2026-12-11",
+  goldenTickets: 2,
+  bonds: { [CREATURES[0].id]: 5 },
+  accessories: { [CREATURES[0].id]: "star-crown" },
+  shelf: [CREATURES[0].id, CREATURES[1].id],
+};
+const keeperCode = encodeSave(keeper);
+const keeperBack = decodeSave(keeperCode);
+assert.ok(keeperBack.ok);
+assert.equal(keeperBack.state.selectedBox, "bakery");
+assert.equal(keeperBack.state.streak, 6);
+assert.equal(keeperBack.state.goldenTickets, 2);
+assert.equal(keeperBack.state.bonds[CREATURES[0].id], 5);
+assert.equal(keeperBack.state.accessories[CREATURES[0].id], "star-crown");
+assert.deepEqual(keeperBack.state.shelf, [CREATURES[0].id, CREATURES[1].id]);
+assert.equal(encodeSave(keeperBack.state), keeperCode);
 
 console.log("logic ok", counts);

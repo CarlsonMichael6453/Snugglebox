@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { TIER_LABEL, TIERS, type Tier } from "@/config";
 import { CREATURES, MOCHI_COLORS, MOCHI_ID } from "@/data/creatures";
-import { albumStats } from "@/game/logic";
+import { HIDDEN_PAL_NAME, albumStats } from "@/game/logic";
 import { CreatureArt } from "@/components/CreatureArt";
+import { PalArt } from "@/components/PalArt";
 import { PalsTitle } from "@/components/PalsTitle";
 import { useGame, useType } from "@/state/GameContext";
-import { colors, tierStyle } from "@/theme";
+import { chocolate, colors, sticker, tierStyle } from "@/theme";
 
 type Filter = "all" | Tier | "mochi";
 
@@ -117,11 +119,32 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
             const found = (progress?.poses.length ?? 0) > 0;
             const pose = progress?.poses.includes(1) ? 1 : progress?.poses[0] ?? 1;
             const fresh = game.state.fresh.some((key) => key.startsWith(`c:${creature.id}`) || key.startsWith(`p:${creature.id}`));
+            const frame = tierStyle[creature.tier].fg;
+            const art = (
+              <>
+                <PalArt
+                  creatureId={creature.id}
+                  pose={pose}
+                  locked={!found}
+                  accessoryId={game.state.accessories[creature.id]}
+                  style={styles.art}
+                />
+                {!found ? (
+                  <View style={styles.mysteryBadge}>
+                    <Text style={[styles.mysteryMark, { fontFamily: type.display }]}>?</Text>
+                  </View>
+                ) : null}
+                {fresh ? <View style={styles.fresh} /> : null}
+                {(progress?.pulls ?? 0) > 1 ? (
+                  <Text style={[styles.count, { fontFamily: type.strong }]}>×{progress?.pulls}</Text>
+                ) : null}
+              </>
+            );
             return (
               <Pressable
                 key={creature.id}
                 accessibilityRole="button"
-                accessibilityLabel={found ? creature.name : `${creature.name}, not met yet`}
+                accessibilityLabel={found ? creature.name : "Mystery pal, not met yet"}
                 style={[styles.cell, { width: cell }]}
                 onPress={() => {
                   if (!found) {
@@ -132,15 +155,17 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                   game.setOverlay({ kind: "detail", creatureId: creature.id });
                 }}
               >
-                <View style={[styles.artWell, !found && styles.artLocked, { borderColor: tierStyle[creature.tier].glow }]}>
-                  <CreatureArt creatureId={creature.id} pose={pose} locked={!found} style={styles.art} />
-                  {fresh ? <View style={styles.fresh} /> : null}
-                  {(progress?.pulls ?? 0) > 1 ? (
-                    <Text style={[styles.count, { fontFamily: type.strong }]}>×{progress?.pulls}</Text>
-                  ) : null}
-                </View>
+                {found && creature.tier === "legendary" ? (
+                  <LinearGradient colors={["#FFE27A", "#FFB6D9", "#B7F0FF", "#FFE27A"]} style={styles.holo}>
+                    <View style={styles.holoInner}>{art}</View>
+                  </LinearGradient>
+                ) : (
+                  <View style={[styles.artWell, !found && styles.artLocked, { borderColor: found ? frame : "#C4B4A4" }]}>
+                    {art}
+                  </View>
+                )}
                 <Text numberOfLines={1} style={[styles.cellName, { fontFamily: type.body }]}>
-                  {creature.name}
+                  {found ? creature.name : HIDDEN_PAL_NAME}
                 </Text>
                 <View style={styles.pips}>
                   {[1, 2].map((look) => (
@@ -167,10 +192,11 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 28 },
   summary: {
     backgroundColor: colors.card,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: chocolate,
     padding: 14,
+    ...sticker,
   },
   summaryTitle: { color: colors.ink, fontSize: 24 },
   summaryPct: { color: colors.coralDeep, marginTop: 2, fontSize: 14 },
@@ -183,8 +209,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 2,
+    borderColor: chocolate,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 13 },
@@ -196,13 +222,36 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     backgroundColor: "#FFF6EE",
     borderRadius: 18,
-    borderWidth: 1,
+    borderWidth: 3,
     borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-  artLocked: { backgroundColor: "#F3E6D6" },
+  holo: { width: "100%", aspectRatio: 1, borderRadius: 20, padding: 3 },
+  holoInner: {
+    flex: 1,
+    borderRadius: 16,
+    backgroundColor: "#FFF6EE",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  artLocked: { backgroundColor: "#E7D3C4", borderStyle: "dashed" },
+  mysteryBadge: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FFFCF8",
+    borderWidth: 2,
+    borderColor: chocolate,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mysteryMark: { color: chocolate, fontSize: 14, marginTop: -1 },
   art: { width: "86%", height: "86%" },
   cellName: { color: colors.ink, fontSize: 12, marginTop: 6 },
   pips: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },

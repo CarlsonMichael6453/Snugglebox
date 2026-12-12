@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GAME_NAME, GAME_TAGLINE } from "@/config";
+import { CuteIcon } from "@/components/CuteIcon";
 import { useGame, useType } from "@/state/GameContext";
-import { colors } from "@/theme";
+import { chocolate, colors, sticker } from "@/theme";
 
 export function TopBar() {
   const insets = useSafeAreaInsets();
@@ -17,11 +18,11 @@ export function TopBar() {
       </View>
       <View style={styles.actions}>
         <Pressable accessibilityRole="button" accessibilityLabel="Stardust and drop rates" onPress={() => setOverlay({ kind: "rates" })} style={styles.dust}>
-          <Text style={[styles.dustText, { fontFamily: type.strong }]}>✦ {state.stardust}</Text>
+          <CuteIcon name="star" size={18} color="#E2A322" />
+          <Text style={[styles.dustText, { fontFamily: type.strong }]}>{state.stardust}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => setOverlay({ kind: "settings" })} style={styles.gear}>
-          <View style={styles.gearDot} />
-          <View style={styles.gearRing} />
+          <CuteIcon name="gear" size={22} color={chocolate} />
         </Pressable>
       </View>
     </View>
@@ -46,32 +47,22 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: "#F0D48A",
+    borderWidth: 3,
+    borderColor: chocolate,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    ...sticker,
   },
   dustText: { color: "#8A5A00", fontSize: 15 },
   gear: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 3,
+    borderColor: chocolate,
     alignItems: "center",
     justifyContent: "center",
-  },
-  gearRing: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.inkSoft,
-  },
-  gearDot: {
-    position: "absolute",
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.inkSoft,
   },
 });

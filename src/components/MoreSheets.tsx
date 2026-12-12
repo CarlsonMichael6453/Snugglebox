@@ -145,9 +145,9 @@ export function MysterySheet({ creatureId, colorId }: { creatureId?: string; col
         <Text style={[styles.title, { fontFamily: type.display }]}>{creature ? "Not met yet" : "Not baked yet"}</Text>
         <Text style={[styles.copy, { fontFamily: type.body }]}>
           {creature
-            ? `${creature.name} is still in the box. ${TIER_LABEL[creature.tier]} friends come out of about ${Math.round(
+            ? `??? is still in the box. ${TIER_LABEL[creature.tier]} friends come out of about ${Math.round(
                 (rate?.chance ?? 0) * 100,
-              )} in every 100 boxes.`
+              )} in every 100 classic boxes.`
             : color?.rare
               ? `${color.name} is a rare Mochi color. Every Mochi Bun rolls a color, and this one doesn't come along often.`
               : `Every Mochi Bun rolls a color. ${color?.name ?? "This one"} hasn't come out of the oven yet.`}

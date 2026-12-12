@@ -12,6 +12,7 @@ import {
   type NoteKind,
   type Thumb,
 } from "@/game/playerFeedback";
+import { CuteIcon } from "@/components/CuteIcon";
 import { useGame, useType } from "@/state/GameContext";
 import { colors } from "@/theme";
 
@@ -170,8 +171,8 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
           {kind === "bug" ? "How does it feel? (optional)" : "How does it feel?"}
         </Text>
         <View style={styles.thumbs}>
-          <ThumbButton label="Love it" glyph="👍" selected={thumb === "up"} onPress={() => setThumb("up")} />
-          <ThumbButton label="Not quite" glyph="👎" selected={thumb === "down"} onPress={() => setThumb("down")} />
+          <ThumbButton label="Love it" face="up" selected={thumb === "up"} onPress={() => setThumb("up")} />
+          <ThumbButton label="Not quite" face="down" selected={thumb === "down"} onPress={() => setThumb("down")} />
         </View>
         <Text style={[styles.label, { fontFamily: type.body }]}>{prompt}</Text>
         <TextInput
@@ -254,12 +255,12 @@ function KindButton({
 
 function ThumbButton({
   label,
-  glyph,
+  face,
   selected,
   onPress,
 }: {
   label: string;
-  glyph: string;
+  face: "up" | "down";
   selected: boolean;
   onPress: () => void;
 }) {
@@ -273,7 +274,7 @@ function ThumbButton({
       onPress={onPress}
       style={[styles.thumb, selected && styles.thumbOn]}
     >
-      <Text style={styles.glyph}>{glyph}</Text>
+      <CuteIcon name={face === "up" ? "face-up" : "face-down"} size={36} color={colors.ink} />
       <Text style={[styles.thumbLabel, { fontFamily: type.strong, color: selected ? colors.coralDeep : colors.ink }]}>
         {label}
       </Text>

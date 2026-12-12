@@ -24,6 +24,13 @@ type Packed = {
   k: Record<string, number>;
   g: string[];
   d: string | null;
+  /** Present only when the player has used a feature that isn't in an older code. */
+  r?: number;
+  gt?: number;
+  b?: string;
+  bd?: Record<string, number>;
+  ac?: Record<string, string>;
+  sh?: string[];
 };
 
 /** JSON stays valid when every character outside plain ASCII is written as \uXXXX. */
@@ -93,6 +100,14 @@ export function encodeSave(state: GameState): string {
     g: state.goalsClaimed,
     d: state.lastGiftDay,
   };
+  // Streak is always written. An older code that omits it is migrated in sanitizeState,
+  // and writing 0 here keeps a restored backup identical to the code that made it.
+  packed.r = state.streak;
+  if (state.goldenTickets > 0) packed.gt = state.goldenTickets;
+  if (state.selectedBox !== "classic") packed.b = state.selectedBox;
+  if (Object.keys(state.bonds).length > 0) packed.bd = state.bonds;
+  if (Object.keys(state.accessories).length > 0) packed.ac = state.accessories;
+  if (state.shelf.length > 0) packed.sh = state.shelf;
   const payload = encode64(toAscii(JSON.stringify(packed)));
   return `${PREFIX}.${payload}.${fingerprint(payload)}`;
 }
@@ -142,6 +157,12 @@ export function decodeSave(input: string): DecodedSave {
       mochiColors: packed.k,
       goalsClaimed: packed.g,
       lastGiftDay: packed.d,
+      streak: packed.r,
+      goldenTickets: packed.gt,
+      selectedBox: packed.b,
+      bonds: packed.bd,
+      accessories: packed.ac,
+      shelf: packed.sh,
     });
     return { ok: true, state };
   } catch {

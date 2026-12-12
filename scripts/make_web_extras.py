@@ -88,7 +88,7 @@ def social_card() -> None:
     draw.text((80, 150), "Snugglebox", font=font("fredoka", "Fredoka_700Bold.ttf", 104), fill=INK)
     draw.text((84, 290), "A little box. A new friend.", font=font("nunito", "Nunito_800ExtraBold.ttf", 40), fill=CORAL_DEEP)
     draw.text((84, 356), "Open mystery boxes and", font=font("nunito", "Nunito_700Bold.ttf", 34), fill=INK_SOFT)
-    draw.text((84, 400), "collect 29 cuddly pals.", font=font("nunito", "Nunito_700Bold.ttf", 34), fill=INK_SOFT)
+    draw.text((84, 400), "collect 33 cuddly pals.", font=font("nunito", "Nunito_700Bold.ttf", 34), fill=INK_SOFT)
     card.save(OUT / "social-card.png", optimize=True)
     print("public/social-card.png")
 

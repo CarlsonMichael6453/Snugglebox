@@ -12,15 +12,19 @@ import {
   albumGoalCrossed,
   claimGift as takeGift,
   claimGoal as takeGoal,
+  equipAccessory as wearAccessory,
   forgetFresh,
   healClock,
   initialState,
   performPull,
   sanitizeName,
+  selectBox,
   snuggle as snugglePal,
+  toggleShelf as toggleShelfPal,
   type GameState,
   type Presentation,
 } from "@/game/logic";
+import type { BoxId } from "@/game/boxes";
 import {
   defaultFeedbackPrefs,
   shouldOfferRating,
@@ -78,6 +82,14 @@ type GameContextValue = {
   /** Swaps this device's collection for one read from a save code. */
   restoreSave: (incoming: GameState) => void;
   dismissBackupTip: () => void;
+  /** Puts a different box on the desk. */
+  setBox: (id: BoxId) => void;
+  /** Adds or removes a met pal from the playroom shelf. */
+  toggleShelf: (creatureId: string) => void;
+  /** Wears an unlocked accessory, or clears it when the id is null. */
+  equipAccessory: (creatureId: string, accessoryId: string | null) => void;
+  /** The little hop sound from the playroom shelf. */
+  chirp: () => void;
   markSeen: (creatureId?: string, colorId?: string) => void;
   rememberFeedbackSent: () => void;
   dismissRatingForever: () => void;
@@ -94,6 +106,10 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   // can't give the surprise away ahead of the reveal card. The pull itself
   // is still saved the moment the box is tapped.
   const [held, setHeld] = useState<GameState | null>(null);
+  // Pity, stardust, and the album stay on the pre-pull snapshot until the
+  // reveal card has painted. Clearing them in the same tick as Skip made the
+  // counter tick a beat before the card was on screen.
+  const [economyLive, setEconomyLive] = useState(true);
   const [phase, setPhase] = useState<Phase>("idle");
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -140,6 +156,11 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   }, [clearTimers]);
 
   useEffect(() => {
+    if (phase !== "reveal") return;
+    setEconomyLive(true);
+  }, [phase]);
+
+  useEffect(() => {
     if (!ready || !maySaveRef.current) return;
     const handle = setTimeout(() => {
       void saveGame(stateRef.current).catch(() => undefined);
@@ -170,6 +191,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     clearTimers();
     const reached = albumGoalCrossed(stateRef.current, outcome.state);
     if (reached) milestoneRef.current = reached.id;
+    setEconomyLive(false);
     setHeld(stateRef.current);
     setState(outcome.state);
     setPresentation(outcome.presentation);
@@ -192,7 +214,6 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       setTimeout(() => {
         phaseRef.current = "reveal";
         setPhase("reveal");
-        setHeld(null);
         const card = presentationRef.current;
         if (card) playReveal(card);
       }, 1280),
@@ -204,7 +225,6 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     clearTimers();
     phaseRef.current = "reveal";
     setPhase("reveal");
-    setHeld(null);
     const card = presentationRef.current;
     if (card) playReveal(card);
   }, [clearTimers, playReveal]);
@@ -278,6 +298,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     setPresentation(null);
     setOverlay(null);
     setHeld(null);
+    setEconomyLive(true);
     milestoneRef.current = null;
     // A reset sends the friends home. It doesn't touch how the game sounds.
     const current = stateRef.current;
@@ -336,6 +357,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       setPhase("idle");
       setPresentation(null);
       setHeld(null);
+      setEconomyLive(true);
       milestoneRef.current = null;
       const current = stateRef.current;
       const next = healClock(
@@ -356,6 +378,32 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     },
     [clearTimers],
   );
+
+  const setBox = useCallback((id: BoxId) => {
+    if (busyNow()) return;
+    maySaveRef.current = true;
+    setState((current) => selectBox(current, id));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  const toggleShelf = useCallback((creatureId: string) => {
+    if (busyNow()) return;
+    maySaveRef.current = true;
+    setState((current) => toggleShelfPal(current, creatureId));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  const equipAccessory = useCallback((creatureId: string, accessoryId: string | null) => {
+    if (busyNow()) return;
+    maySaveRef.current = true;
+    setState((current) => wearAccessory(current, creatureId, accessoryId));
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  const chirp = useCallback(() => {
+    playSound("snuggle", stateRef.current.soundOn);
+    void buzz("light", stateRef.current.hapticsOn);
+  }, []);
 
   const dismissBackupTip = useCallback(() => {
     maySaveRef.current = true;
@@ -398,19 +446,18 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
 
   // Settings and the name always come from the live state, so a switch
   // flipped mid-shake still shows as flipped.
-  const shown = useMemo<GameState>(
-    () =>
-      held
-        ? {
-            ...held,
-            soundOn: state.soundOn,
-            hapticsOn: state.hapticsOn,
-            musicOn: state.musicOn,
-            playerName: state.playerName,
-          }
-        : state,
-    [held, state],
-  );
+  const shown = useMemo<GameState>(() => {
+    const conceal = Boolean(held) && !economyLive && phase !== "idle";
+    return conceal && held
+      ? {
+          ...held,
+          soundOn: state.soundOn,
+          hapticsOn: state.hapticsOn,
+          musicOn: state.musicOn,
+          playerName: state.playerName,
+        }
+      : state;
+  }, [economyLive, held, phase, state]);
 
   const value = useMemo<GameContextValue>(
     () => ({
@@ -438,6 +485,10 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       snuggle,
       restoreSave,
       dismissBackupTip,
+      setBox,
+      toggleShelf,
+      equipAccessory,
+      chirp,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,
@@ -467,6 +518,10 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       snuggle,
       restoreSave,
       dismissBackupTip,
+      setBox,
+      toggleShelf,
+      equipAccessory,
+      chirp,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,

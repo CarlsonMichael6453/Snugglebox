@@ -1,5 +1,4 @@
 import {
-  BOX_COST,
   DAILY_GIFT,
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
@@ -9,7 +8,6 @@ import {
   NEW_FRIEND_BONUS,
   PITY_LEGENDARY_CHANCE,
   PITY_THRESHOLD,
-  RATES,
   SNUGGLES_PER_DAY,
   SNUGGLE_DUST,
   SPARKLE_DUST,
@@ -27,6 +25,8 @@ import {
   mochiById,
   type MochiColor,
 } from "@/data/creatures";
+import { BOND_MAX, SHELF_MAX, accessoryUnlocked, isAccessoryId } from "@/game/accessories";
+import { boxById, isBoxId, type BoxDef, type BoxId, type BoxRate } from "@/game/boxes";
 
 export type Pose = 1 | 2;
 
@@ -70,6 +70,18 @@ export type GameState = {
   goalsClaimed: string[];
   /** The "keep your pals safe" tip has been opened or waved away. */
   backupTipSeen: boolean;
+  /** Which box is sitting on the desk. */
+  selectedBox: BoxId;
+  /** Consecutive daily check-ins, counting the most recent one. */
+  streak: number;
+  /** Free Golden Boxes earned on day 7 of a streak. */
+  goldenTickets: number;
+  /** Friendship hearts per pal, from 1 to BOND_MAX. Missing means zero. */
+  bonds: Record<string, number>;
+  /** Accessory currently worn by a pal. */
+  accessories: Record<string, string>;
+  /** Up to SHELF_MAX favorite pals hanging out in the playroom, in order. */
+  shelf: string[];
 };
 
 export type Presentation = {
@@ -111,8 +123,17 @@ export function initialState(): GameState {
     snugglesToday: 0,
     goalsClaimed: [],
     backupTipSeen: false,
+    selectedBox: "classic",
+    streak: 0,
+    goldenTickets: 0,
+    bonds: {},
+    accessories: {},
+    shelf: [],
   };
 }
+
+/** What an uncollected pal shows in the album, so the real name stays a surprise. */
+export const HIDDEN_PAL_NAME = "???";
 
 export const NAME_LIMIT = 20;
 
@@ -224,18 +245,60 @@ function sanitizeGoals(value: unknown): string[] {
   return GOALS.filter((goal) => value.includes(goal.id)).map((goal) => goal.id);
 }
 
+function sanitizeBonds(value: unknown, owned: Record<string, CreatureProgress>): Record<string, number> {
+  if (!value || typeof value !== "object") return {};
+  const next: Record<string, number> = {};
+  for (const creature of CREATURES) {
+    if (!owned[creature.id]) continue;
+    const hearts = Math.floor(asNumber((value as Record<string, unknown>)[creature.id], 0));
+    if (hearts > 0) next[creature.id] = Math.min(BOND_MAX, hearts);
+  }
+  return next;
+}
+
+function sanitizeAccessories(value: unknown, bonds: Record<string, number>): Record<string, string> {
+  if (!value || typeof value !== "object") return {};
+  const next: Record<string, string> = {};
+  for (const creature of CREATURES) {
+    const raw = (value as Record<string, unknown>)[creature.id];
+    if (typeof raw !== "string" || !isAccessoryId(raw)) continue;
+    if (!accessoryUnlocked(raw, bonds[creature.id] ?? 0)) continue;
+    next[creature.id] = raw;
+  }
+  return next;
+}
+
+function sanitizeShelf(value: unknown, owned: Record<string, CreatureProgress>): string[] {
+  if (!Array.isArray(value)) return [];
+  const next: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const id = currentCreatureId(item);
+    if (!owned[id] || next.includes(id)) continue;
+    next.push(id);
+    if (next.length === SHELF_MAX) break;
+  }
+  return next;
+}
+
 export function sanitizeState(raw: unknown): GameState {
   const base = initialState();
   if (!raw || typeof raw !== "object") return base;
   const saved = raw as Partial<GameState>;
   const snuggleDay = sanitizeDay(saved.snuggleDay);
+  const creatures = sanitizeCreatures(saved.creatures);
+  const lastGiftDay = sanitizeDay(saved.lastGiftDay);
+  // A save from before streaks still collected a gift, so that day counts as day 1.
+  let streak = Math.max(0, Math.min(9999, Math.floor(asNumber(saved.streak, 0))));
+  if (saved.streak == null && lastGiftDay) streak = 1;
+  const bonds = sanitizeBonds(saved.bonds, creatures);
   return {
     stardust: Math.max(0, Math.floor(asNumber(saved.stardust, base.stardust))),
     pity: Math.max(0, Math.min(PITY_THRESHOLD, Math.floor(asNumber(saved.pity, 0)))),
     mochiDry: Math.max(0, Math.min(MOCHI_COLOR_PITY, Math.floor(asNumber(saved.mochiDry, 0)))),
     totalPulls: Math.max(0, Math.floor(asNumber(saved.totalPulls, 0))),
     lastFreeClaimAt: typeof saved.lastFreeClaimAt === "number" ? saved.lastFreeClaimAt : null,
-    creatures: sanitizeCreatures(saved.creatures),
+    creatures,
     mochiColors: sanitizeColors(saved.mochiColors),
     recent: sanitizeRecent(saved.recent),
     fresh: sanitizeFresh(saved.fresh),
@@ -243,13 +306,19 @@ export function sanitizeState(raw: unknown): GameState {
     hapticsOn: saved.hapticsOn !== false,
     musicOn: saved.musicOn === true,
     playerName: sanitizeName(saved.playerName),
-    lastGiftDay: sanitizeDay(saved.lastGiftDay),
+    lastGiftDay,
     snuggleDay,
     snugglesToday: snuggleDay
       ? Math.max(0, Math.min(SNUGGLES_PER_DAY, Math.floor(asNumber(saved.snugglesToday, 0))))
       : 0,
     goalsClaimed: sanitizeGoals(saved.goalsClaimed),
     backupTipSeen: saved.backupTipSeen === true,
+    selectedBox: typeof saved.selectedBox === "string" && isBoxId(saved.selectedBox) ? saved.selectedBox : "classic",
+    streak,
+    goldenTickets: Math.max(0, Math.min(99, Math.floor(asNumber(saved.goldenTickets, 0)))),
+    bonds,
+    accessories: sanitizeAccessories(saved.accessories, bonds),
+    shelf: sanitizeShelf(saved.shelf, creatures),
   };
 }
 
@@ -294,10 +363,73 @@ export function giftReady(state: GameState, now: number): boolean {
   return state.lastGiftDay !== dayKey(now);
 }
 
-/** Once a calendar day. Returns null when today's gift is already collected. */
+/** The calendar day before `day` (YYYY-MM-DD), on the device's own calendar. */
+export function previousDayKey(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const cursor = new Date(year, month - 1, date);
+  cursor.setDate(cursor.getDate() - 1);
+  return dayKey(cursor.getTime());
+}
+
+export const STREAK_CYCLE = 7;
+
+export type StreakReward = { day: number; stardust: number; golden: boolean };
+
+/**
+ * Days 1–6 pay a little more stardust each day. Day 1 matches the original
+ * daily gift. Day 7 hands over a free Golden Box (and a small sprinkle).
+ * The list repeats, so day 8 is day 1 of the next week.
+ */
+export const STREAK_REWARDS: StreakReward[] = [
+  { day: 1, stardust: DAILY_GIFT, golden: false },
+  { day: 2, stardust: 120, golden: false },
+  { day: 3, stardust: 140, golden: false },
+  { day: 4, stardust: 170, golden: false },
+  { day: 5, stardust: 200, golden: false },
+  { day: 6, stardust: 240, golden: false },
+  { day: 7, stardust: 80, golden: true },
+];
+
+export type StreakView = {
+  /** Today's check-in is already collected. */
+  claimedToday: boolean;
+  /** The day (1–7) that is filled today, or ready to collect. */
+  focusDay: number;
+  /** How many of the 7 dots are filled. */
+  filled: number;
+  /** True when yesterday was collected, so today continues the chain. */
+  continued: boolean;
+};
+
+/** What the 7-day tracker should draw right now. */
+export function streakView(state: GameState, now: number): StreakView {
+  const today = dayKey(now);
+  const continued = state.lastGiftDay != null && state.streak > 0 && state.lastGiftDay === previousDayKey(today);
+  if (state.lastGiftDay === today && state.streak > 0) {
+    const focusDay = ((state.streak - 1) % STREAK_CYCLE) + 1;
+    return { claimedToday: true, focusDay, filled: focusDay, continued: true };
+  }
+  if (continued) {
+    const focusDay = (state.streak % STREAK_CYCLE) + 1;
+    return { claimedToday: false, focusDay, filled: focusDay - 1, continued: true };
+  }
+  return { claimedToday: false, focusDay: 1, filled: 0, continued: false };
+}
+
+/** Once a calendar day. A missed day starts the 7-day tracker over at day 1. */
 export function claimGift(state: GameState, now: number): GameState | null {
   if (!giftReady(state, now)) return null;
-  return { ...state, stardust: state.stardust + DAILY_GIFT, lastGiftDay: dayKey(now) };
+  const today = dayKey(now);
+  const continued = state.lastGiftDay != null && state.streak > 0 && state.lastGiftDay === previousDayKey(today);
+  const streak = continued ? state.streak + 1 : 1;
+  const reward = STREAK_REWARDS[((streak - 1) % STREAK_CYCLE)];
+  return {
+    ...state,
+    stardust: state.stardust + reward.stardust,
+    lastGiftDay: today,
+    streak,
+    goldenTickets: state.goldenTickets + (reward.golden ? 1 : 0),
+  };
 }
 
 /** Snuggles that still pay stardust today. */
@@ -311,17 +443,79 @@ export function snugglesLeft(state: GameState, now: number): number {
  */
 export function snuggle(state: GameState, creatureId: string, now: number): { state: GameState; gained: number } {
   if ((state.creatures[creatureId]?.poses.length ?? 0) === 0) return { state, gained: 0 };
-  if (snugglesLeft(state, now) === 0) return { state, gained: 0 };
+  const paying = snugglesLeft(state, now) > 0;
+  const bond = state.bonds[creatureId] ?? 0;
+  const nextBond = Math.min(BOND_MAX, bond + 1);
+  // The day's paid snuggles can run out. A snuggle still fills a heart until the meter is full.
+  if (!paying && nextBond === bond) return { state, gained: 0 };
   const today = dayKey(now);
   const used = state.snuggleDay === today ? state.snugglesToday : 0;
   return {
-    state: { ...state, stardust: state.stardust + SNUGGLE_DUST, snuggleDay: today, snugglesToday: used + 1 },
-    gained: SNUGGLE_DUST,
+    state: {
+      ...state,
+      stardust: state.stardust + (paying ? SNUGGLE_DUST : 0),
+      snuggleDay: paying ? today : state.snuggleDay,
+      snugglesToday: paying ? used + 1 : state.snugglesToday,
+      bonds: nextBond === bond ? state.bonds : { ...state.bonds, [creatureId]: nextBond },
+    },
+    gained: paying ? SNUGGLE_DUST : 0,
+  };
+}
+
+export function selectBox(state: GameState, id: string): GameState {
+  if (!isBoxId(id) || state.selectedBox === id) return state;
+  return { ...state, selectedBox: id };
+}
+
+/** Adds a met pal to the shelf, or takes them off. A full shelf stays full. */
+export function toggleShelf(state: GameState, creatureId: string): GameState {
+  if ((state.creatures[creatureId]?.poses.length ?? 0) === 0) return state;
+  if (state.shelf.includes(creatureId)) {
+    return { ...state, shelf: state.shelf.filter((id) => id !== creatureId) };
+  }
+  if (state.shelf.length >= SHELF_MAX) return state;
+  return { ...state, shelf: [...state.shelf, creatureId] };
+}
+
+/** Puts an unlocked accessory on a pal, or takes it off when id is null. */
+export function equipAccessory(state: GameState, creatureId: string, accessoryId: string | null): GameState {
+  if ((state.creatures[creatureId]?.poses.length ?? 0) === 0) return state;
+  const accessories = { ...state.accessories };
+  if (accessoryId == null) {
+    if (!accessories[creatureId]) return state;
+    delete accessories[creatureId];
+    return { ...state, accessories };
+  }
+  if (!accessoryUnlocked(accessoryId, state.bonds[creatureId] ?? 0)) return state;
+  if (accessories[creatureId] === accessoryId) return state;
+  accessories[creatureId] = accessoryId;
+  return { ...state, accessories };
+}
+
+export type OpenTerms = {
+  box: BoxDef;
+  freeClassic: boolean;
+  ticket: boolean;
+  cost: number;
+  ok: boolean;
+};
+
+/** Whether the box on the desk can be opened, and whether it is free. */
+export function openTerms(state: GameState, now: number): OpenTerms {
+  const box = boxById(state.selectedBox);
+  const freeClassic = box.freeEveryCooldown && freeBoxReady(state, now);
+  const ticket = box.takesGoldenTicket && state.goldenTickets > 0;
+  return {
+    box,
+    freeClassic,
+    ticket,
+    cost: box.cost,
+    ok: freeClassic || ticket || state.stardust >= box.cost,
   };
 }
 
 export function canOpenBox(state: GameState, now: number): boolean {
-  return freeBoxReady(state, now) || state.stardust >= BOX_COST;
+  return openTerms(state, now).ok;
 }
 
 export function formatDuration(ms: number): string {
@@ -453,13 +647,28 @@ export function albumGoalCrossed(before: GameState, after: GameState): Goal | nu
   return crossed.length > 0 ? crossed[crossed.length - 1] : null;
 }
 
-function tierFromRoll(roll: number): Tier {
+function tierFromRoll(roll: number, rates: BoxRate[]): Tier {
   let cursor = 0;
-  for (const rate of RATES) {
+  for (const rate of rates) {
     cursor += rate.chance;
     if (roll < cursor) return rate.tier;
   }
-  return "legendary";
+  return rates[rates.length - 1]?.tier ?? "legendary";
+}
+
+function creaturesForBox(box: BoxDef, tier: Tier) {
+  const allow = box.pool ? new Set<string>(box.pool) : null;
+  const match = (wanted: Tier) =>
+    CREATURES.filter((creature) => creature.tier === wanted && (!allow || allow.has(creature.id)));
+  const exact = match(tier);
+  if (exact.length > 0) return exact;
+  const order: Tier[] = ["legendary", "epic", "rare", "common"];
+  const start = Math.max(0, order.indexOf(tier));
+  for (const wanted of order.slice(start).concat(order.slice(0, start))) {
+    const pool = match(wanted);
+    if (pool.length > 0) return pool;
+  }
+  return CREATURES;
 }
 
 function colorWeight(color: MochiColor): number {
@@ -508,19 +717,22 @@ function headlineFor(input: {
 }
 
 export function performPull(state: GameState, rng: () => number, now: number): PullOutcome | null {
-  const usedFreeBox = freeBoxReady(state, now);
-  if (!usedFreeBox && state.stardust < BOX_COST) return null;
+  const box = boxById(state.selectedBox);
+  const usedFreeBox = box.freeEveryCooldown && freeBoxReady(state, now);
+  const usedTicket = !usedFreeBox && box.takesGoldenTicket && state.goldenTickets > 0;
+  if (!usedFreeBox && !usedTicket && state.stardust < box.cost) return null;
 
-  let tier = tierFromRoll(rng());
+  let tier = tierFromRoll(rng(), box.rates);
   let pityTriggered = false;
   if (state.pity + 1 >= PITY_THRESHOLD && (tier === "common" || tier === "rare")) {
     pityTriggered = true;
     tier = rng() < PITY_LEGENDARY_CHANCE ? "legendary" : "epic";
   }
 
-  const pool = creaturesInTier(tier);
-  const source = pool.length > 0 ? pool : CREATURES;
+  const source = creaturesForBox(box, tier);
   const creature = source[Math.min(source.length - 1, Math.floor(rng() * source.length))];
+  // The card shows the pal's real rarity, which is the rolled tier whenever that shelf has pals.
+  tier = creature.tier;
   const pose: Pose = rng() < 0.5 ? 1 : 2;
   const mochiColor = creature.id === MOCHI_ID ? rollMochiColor(state, rng()) : undefined;
 
@@ -537,7 +749,7 @@ export function performPull(state: GameState, rng: () => number, now: number): P
     stardustGained += DUPE_STARDUST[tier];
   }
 
-  const cost = usedFreeBox ? 0 : BOX_COST;
+  const cost = usedFreeBox || usedTicket ? 0 : box.cost;
   const poses = [...new Set([...(previous?.poses ?? []), pose])].sort() as Pose[];
   const fresh = [...state.fresh];
   if (!hadCreature) fresh.push(`c:${creature.id}`);
@@ -551,6 +763,7 @@ export function performPull(state: GameState, rng: () => number, now: number): P
     mochiDry: mochiColor ? (hadColor ? Math.min(MOCHI_COLOR_PITY, state.mochiDry + 1) : 0) : state.mochiDry,
     totalPulls: state.totalPulls + 1,
     lastFreeClaimAt: usedFreeBox ? now : state.lastFreeClaimAt,
+    goldenTickets: usedTicket ? state.goldenTickets - 1 : state.goldenTickets,
     creatures: {
       ...state.creatures,
       [creature.id]: { poses, pulls: (previous?.pulls ?? 0) + 1 },

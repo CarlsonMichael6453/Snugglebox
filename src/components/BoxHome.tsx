@@ -1,29 +1,54 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { BOX_COST, DAILY_GIFT, PITY_THRESHOLD, RATES, TIER_LABEL } from "@/config";
-import { creatureById } from "@/data/creatures";
-import { canOpenBox, formatDuration, freeBoxReady, giftReady, goalsReady, msUntilFreeBox } from "@/game/logic";
-import { CreatureArt } from "@/components/CreatureArt";
+import { DAILY_GIFT, PITY_THRESHOLD, TIER_LABEL } from "@/config";
+import { CREATURES, creatureById } from "@/data/creatures";
+import { BOXES, type BoxId } from "@/game/boxes";
+import {
+  formatDuration,
+  freeBoxReady,
+  giftReady,
+  goalsReady,
+  msUntilFreeBox,
+  openTerms,
+  streakView,
+  STREAK_REWARDS,
+} from "@/game/logic";
+import { CuteIcon } from "@/components/CuteIcon";
 import { MysteryBox } from "@/components/MysteryBox";
+import { PalArt } from "@/components/PalArt";
 import { TopBar } from "@/components/TopBar";
 import { useGame, useType } from "@/state/GameContext";
-import { colors, tierStyle, useWide } from "@/theme";
+import { chocolate, colors, sticker, tierStyle, useWide } from "@/theme";
 import { CollectionPane } from "@/components/CollectionPane";
 
 export function BoxHome() {
   const game = useGame();
   const type = useType();
   const wide = useWide();
-  const ready = freeBoxReady(game.state, game.now);
-  const affordable = canOpenBox(game.state, game.now);
+  const terms = openTerms(game.state, game.now);
+  const ready = terms.freeClassic;
+  const affordable = terms.ok;
   const busy = game.phase === "shake" || game.phase === "pop";
   const pityRatio = Math.min(1, game.state.pity / PITY_THRESHOLD);
   const wait = msUntilFreeBox(game.state, game.now);
   const gift = giftReady(game.state, game.now);
   const goals = goalsReady(game.state).length;
-  // On a short screen the box shrinks, so the button and the line under it stay in view.
+  const streak = streakView(game.state, game.now);
   const { height } = useWindowDimensions();
-  const boxScale = height >= 720 ? 1 : height >= 620 ? 0.84 : 0.68;
+  const boxScale = height >= 820 ? 0.92 : height >= 700 ? 0.8 : 0.68;
   const showBackupTip = !busy && game.state.totalPulls >= 10 && !game.state.backupTipSeen;
+  const [lane, setLane] = useState(0);
+  const classicWaiting = game.state.selectedBox !== "classic" && freeBoxReady(game.state, game.now);
+
+  const openLabel = busy
+    ? "Skip"
+    : ready
+      ? "Open a free box"
+      : terms.ticket
+        ? "Open a free Golden Box"
+        : affordable
+          ? `Open  ·  ✦ ${terms.cost}`
+          : `Need ✦ ${terms.cost}`;
 
   const stage = (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -43,9 +68,36 @@ export function BoxHome() {
         </Text>
       </Pressable>
 
+      <View style={styles.lane} onLayout={(event) => setLane(event.nativeEvent.layout.width)}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.pickerScroll, lane > 0 ? { width: lane } : null]} contentContainerStyle={styles.picker}>
+        {BOXES.map((box) => {
+          const on = game.state.selectedBox === box.id;
+          return (
+            <Pressable
+              key={box.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => game.setBox(box.id)}
+              style={[styles.boxCard, on && styles.boxCardOn]}
+            >
+              <MiniBox id={box.id} />
+              <Text style={[styles.boxName, { fontFamily: type.strong }]}>{box.short}</Text>
+              <Text style={[styles.boxCost, { fontFamily: type.body }]}>
+                {box.freeEveryCooldown ? `✦${box.cost} · free 4h` : box.takesGoldenTicket ? `✦${box.cost} · ticket` : `✦${box.cost}`}
+              </Text>
+              <Text style={[styles.boxOdds, { fontFamily: type.body }]}>
+                {box.rates.map((rate) => `${Math.round(rate.chance * 100)}%`).join(" ")}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      </View>
+
       <MysteryBox
         phase={game.phase}
-        tier={game.presentation?.tier ?? null}
+        tier={game.phase === "idle" ? null : (game.presentation?.tier ?? null)}
+        skin={game.state.selectedBox}
         broke={!affordable}
         scale={boxScale}
         onPress={() => {
@@ -55,53 +107,75 @@ export function BoxHome() {
         }}
       />
 
-      <Pressable
-        accessibilityRole="button"
+      <Squish
+        label={openLabel}
         disabled={!busy && !affordable}
+        tone={!busy && !affordable ? "off" : ready || terms.ticket ? "free" : "coral"}
+        fontFamily={type.display}
         onPress={() => (busy ? game.skipAnimation() : game.openBox())}
-        style={[styles.cta, !busy && !affordable ? styles.ctaDisabled : null, ready && game.phase === "idle" && styles.ctaFree]}
-      >
-        <Text style={[styles.ctaText, { fontFamily: type.display }]}>
-          {busy ? "Skip" : ready ? "Open a free box" : affordable ? `Open  ·  ✦ ${BOX_COST}` : `Need ✦ ${BOX_COST}`}
-        </Text>
-      </Pressable>
+      />
       <Text style={[styles.helper, { fontFamily: type.body }]}>
         {busy
           ? "Tap the box or Skip to see your friend now."
           : ready
             ? "This one is on the house."
-            : affordable
-              ? `Next free box in ${formatDuration(wait)}`
-              : gift
-                ? `Today's gift is waiting just below. Free box in ${formatDuration(wait)}.`
-                : goals > 0
-                  ? `A goal is ready to collect below. Free box in ${formatDuration(wait)}.`
-                  : `Duplicates turn into stardust. Free box in ${formatDuration(wait)}.`}
+            : terms.ticket
+              ? "A streak ticket opens this Golden Box."
+              : affordable
+                ? classicWaiting
+                  ? "A free Classic Box is also waiting."
+                  : `Next free Classic Box in ${formatDuration(wait)}`
+                : gift
+                  ? `Today's check-in is waiting below. Free Classic Box in ${formatDuration(wait)}.`
+                  : `Duplicates turn into stardust. Free Classic Box in ${formatDuration(wait)}.`}
+      </Text>
+      <Text style={[styles.oddsText, { fontFamily: type.body }]}>
+        {terms.box.name}
+        {" · "}
+        {terms.box.pool ? `${terms.box.pool.length} pals` : `all ${CREATURES.length} pals`}
+        {" · "}
+        {terms.box.rates.map((rate) => `${Math.round(rate.chance * 100)}% ${TIER_LABEL[rate.tier].toLowerCase()}`).join("  ·  ")}
       </Text>
 
-      <View style={styles.extras}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gift ? "Collect today's gift" : "Today's gift is collected. Come back tomorrow"}
+      <View style={styles.streakCard}>
+        <View style={styles.pityLabelRow}>
+          <Text style={[styles.pityLabel, { fontFamily: type.strong }]}>
+            Daily streak{game.state.streak > 0 ? ` · ${game.state.streak}` : ""}
+          </Text>
+          <Text style={[styles.pityCount, { fontFamily: type.body }]}>{streak.claimedToday ? "See you tomorrow" : `Day ${streak.focusDay}`}</Text>
+        </View>
+        <View style={styles.days}>
+          {STREAK_REWARDS.map((reward) => {
+            const filled = reward.day <= streak.filled;
+            const focus = !streak.claimedToday && reward.day === streak.focusDay;
+            return (
+              <View key={reward.day} style={[styles.day, filled && styles.dayOn, focus && styles.dayNext]}>
+                <Text style={[styles.dayNum, { fontFamily: type.strong }]}>{reward.day}</Text>
+                <Text style={[styles.dayPay, { fontFamily: type.body }]}>{reward.golden ? "Gold" : `✦${reward.stardust}`}</Text>
+              </View>
+            );
+          })}
+        </View>
+        <Text style={[styles.pityHint, { fontFamily: type.body }]}>
+          Day 1 is ✦ {DAILY_GIFT}. Each day grows, and day 7 gives a free Golden Box.
+        </Text>
+        <Squish
+          label={streak.claimedToday ? "Come back tomorrow" : `Collect day ${streak.focusDay}`}
           disabled={!gift || busy}
+          tone={gift && !busy ? "gold" : "off"}
+          fontFamily={type.display}
           onPress={game.claimGift}
-          style={[styles.extra, gift ? styles.extraReady : styles.extraDone]}
-        >
-          <Text style={[styles.extraText, { fontFamily: type.strong }, !gift && styles.extraTextDone]}>
-            {gift ? `Today's gift  ·  ✦ ${DAILY_GIFT}` : "Gift again tomorrow"}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={goals > 0 ? `Goals. ${goals} ready to collect` : "Goals"}
-          onPress={() => game.setOverlay({ kind: "goals" })}
-          style={[styles.extra, goals > 0 && styles.extraReady]}
-        >
-          <Text style={[styles.extraText, { fontFamily: type.strong }]}>
-            {goals > 0 ? `Goals  ·  ${goals} ready` : "Goals"}
-          </Text>
-        </Pressable>
+        />
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={goals > 0 ? `Goals. ${goals} ready to collect` : "Goals"}
+        onPress={() => game.setOverlay({ kind: "goals" })}
+        style={[styles.extra, goals > 0 && styles.extraReady]}
+      >
+        <Text style={[styles.extraText, { fontFamily: type.strong }]}>{goals > 0 ? `Goals  ·  ${goals} ready` : "Goals"}</Text>
+      </Pressable>
 
       {showBackupTip ? (
         <View style={styles.tip}>
@@ -127,16 +201,10 @@ export function BoxHome() {
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="button" onPress={() => game.setOverlay({ kind: "rates" })} style={styles.odds}>
-        <Text style={[styles.oddsText, { fontFamily: type.body }]}>
-          {RATES.map((rate) => `${Math.round(rate.chance * 100)}% ${TIER_LABEL[rate.tier].toLowerCase()}`).join("  ·  ")}
-        </Text>
-      </Pressable>
-
       {game.state.recent.length > 0 ? (
         <View style={styles.recent}>
           <Text style={[styles.recentLabel, { fontFamily: type.body }]}>Just met</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={lane > 0 ? { width: lane } : styles.pickerScroll} contentContainerStyle={styles.recentRow}>
             {game.state.recent.map((pull, index) => {
               const creature = creatureById(pull.creatureId);
               return (
@@ -144,12 +212,13 @@ export function BoxHome() {
                   key={`${pull.at}-${index}`}
                   accessibilityRole="button"
                   onPress={() => game.setOverlay({ kind: "detail", creatureId: pull.creatureId })}
-                  style={[styles.recentChip, { borderColor: tierStyle[pull.tier].glow }]}
+                  style={[styles.recentChip, { borderColor: tierStyle[pull.tier].fg }]}
                 >
-                  <CreatureArt
+                  <PalArt
                     creatureId={pull.creatureId}
                     pose={pull.pose}
                     colorId={pull.mochiColorId}
+                    accessoryId={game.state.accessories[pull.creatureId]}
                     style={styles.recentArt}
                   />
                   <Text numberOfLines={1} style={[styles.recentName, { fontFamily: type.body }]}>
@@ -188,68 +257,160 @@ export function BoxHome() {
   );
 }
 
+function MiniBox({ id }: { id: BoxId }) {
+  const color = id === "golden" ? "#F2C14E" : id === "starlight" ? "#6D63C8" : id === "bakery" ? "#F6C98A" : "#F48EAA";
+  return (
+    <View style={[styles.mini, { backgroundColor: color }]}>
+      <View style={styles.miniRibbon} />
+      <CuteIcon name={id === "starlight" ? "star" : id === "golden" ? "star" : "gift"} size={18} color="#6B3A2A" />
+    </View>
+  );
+}
+
+function Squish({
+  label,
+  onPress,
+  disabled,
+  tone,
+  fontFamily,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone: "coral" | "free" | "gold" | "off";
+  fontFamily?: string;
+}) {
+  const [down, setDown] = useState(false);
+  const background = tone === "free" ? "#3E8F5A" : tone === "gold" ? "#E2A322" : tone === "off" ? "#CDB8A8" : colors.coralDeep;
+  const lip = tone === "free" ? "#1E5A34" : tone === "gold" ? "#8A5A00" : tone === "off" ? "#A89080" : "#8E3A4A";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={() => setDown(true)}
+      onPressOut={() => setDown(false)}
+      style={[
+        styles.squish,
+        {
+          backgroundColor: background,
+          borderBottomColor: lip,
+          borderBottomWidth: down ? 3 : 8,
+          transform: [{ translateY: down ? 5 : 0 }],
+        },
+      ]}
+    >
+      <View pointerEvents="none" style={styles.squishGloss} />
+      <Text style={[styles.squishText, { fontFamily }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  wide: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
+  wide: { flex: 1 },
   wideRow: { flex: 1, flexDirection: "row" },
   wideBox: { flex: 1.15, minWidth: 0 },
-  wideDex: { width: 440, borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: "#FFF9F3" },
-  scroll: { paddingHorizontal: 20, paddingBottom: 28, alignItems: "stretch" },
+  wideDex: { width: 440, borderLeftWidth: 3, borderLeftColor: chocolate, backgroundColor: "rgba(255,252,248,0.88)" },
+  scroll: { paddingHorizontal: 16, paddingBottom: 28, alignItems: "stretch" },
   banner: {
     backgroundColor: "#FFF1D6",
     color: colors.ink,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: chocolate,
     padding: 12,
     marginBottom: 12,
     overflow: "hidden",
   },
   pityCard: {
     backgroundColor: colors.card,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: chocolate,
     padding: 12,
     marginBottom: 8,
+    ...sticker,
   },
-  pityLabelRow: { flexDirection: "row", justifyContent: "space-between" },
+  pityLabelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pityLabel: { color: colors.inkSoft, fontSize: 13 },
   pityCount: { color: colors.ink, fontSize: 13 },
-  track: { height: 8, borderRadius: 8, backgroundColor: "#F3E6D4", marginTop: 8, overflow: "hidden" },
-  fill: { height: 8, borderRadius: 8, backgroundColor: "#C9A0E8" },
+  track: { height: 10, borderRadius: 8, backgroundColor: "#F3E6D4", marginTop: 8, overflow: "hidden", borderWidth: 1, borderColor: "#E4CDB8" },
+  fill: { height: 10, borderRadius: 8, backgroundColor: "#C9A0E8" },
   pityHint: { color: colors.inkSoft, fontSize: 12, marginTop: 6 },
-  cta: {
-    marginTop: 8,
-    backgroundColor: colors.coralDeep,
+  lane: { width: "100%", overflow: "hidden" },
+  pickerScroll: { flexGrow: 0, maxWidth: "100%" },
+  picker: { gap: 8, paddingVertical: 6, paddingRight: 8 },
+  boxCard: {
+    width: 108,
+    backgroundColor: colors.card,
     borderRadius: 18,
-    paddingVertical: 14,
+    borderWidth: 3,
+    borderColor: "#E4CDB8",
+    padding: 8,
     alignItems: "center",
   },
-  ctaFree: { backgroundColor: "#3E6B4A" },
-  ctaDisabled: { backgroundColor: "#CDB8A8" },
-  ctaText: { color: "#FFFCF8", fontSize: 20 },
-  helper: { textAlign: "center", color: colors.ink, marginTop: 10, fontSize: 14 },
-  helperSoft: { textAlign: "center", color: colors.inkSoft, marginTop: 2, fontSize: 13 },
-  extras: { flexDirection: "row", gap: 10, marginTop: 12 },
-  extra: {
+  boxCardOn: { borderColor: chocolate, backgroundColor: "#FFF4F8", ...sticker },
+  boxName: { color: chocolate, fontSize: 13, marginTop: 4 },
+  boxCost: { color: colors.ink, fontSize: 11, marginTop: 1 },
+  boxOdds: { color: colors.inkSoft, fontSize: 10, marginTop: 2, textAlign: "center" },
+  mini: {
+    width: 36,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: chocolate,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  miniRibbon: { position: "absolute", width: 6, top: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.7)" },
+  helper: { textAlign: "center", color: colors.ink, marginTop: 8, fontSize: 14 },
+  oddsText: { textAlign: "center", color: colors.inkSoft, fontSize: 12, marginTop: 6, lineHeight: 18 },
+  streakCard: {
+    marginTop: 14,
+    backgroundColor: "#FFFCF8",
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: chocolate,
+    padding: 12,
+    ...sticker,
+  },
+  days: { flexDirection: "row", gap: 4, marginTop: 10 },
+  day: {
     flex: 1,
+    minWidth: 0,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "#E4CDB8",
+    backgroundColor: "#FFF6EE",
+    alignItems: "center",
+    paddingVertical: 6,
+  },
+  dayOn: { backgroundColor: "#F8D0D8", borderColor: "#E9899A" },
+  dayNext: { borderColor: chocolate, backgroundColor: "#FFF4D2" },
+  dayNum: { color: chocolate, fontSize: 13 },
+  dayPay: { color: colors.inkSoft, fontSize: 9, marginTop: 1 },
+  extra: {
+    marginTop: 10,
     minHeight: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: chocolate,
     backgroundColor: colors.card,
     paddingVertical: 10,
     paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  extraReady: { backgroundColor: "#FFF4D2", borderColor: "#F0D48A" },
-  extraDone: { backgroundColor: "transparent" },
+  extraReady: { backgroundColor: "#FFF4D2" },
   extraText: { color: colors.ink, fontSize: 14, textAlign: "center" },
-  extraTextDone: { color: colors.inkSoft },
   tip: {
     marginTop: 12,
     backgroundColor: "#E3F2FC",
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: "#1D6394",
     padding: 12,
   },
   tipTitle: { color: "#1D6394", fontSize: 15 },
@@ -264,20 +425,37 @@ const styles = StyleSheet.create({
   },
   tipButtonMain: { backgroundColor: colors.card },
   tipButtonText: { color: colors.ink, fontSize: 14 },
-  odds: { marginTop: 14, alignItems: "center" },
-  oddsText: { color: colors.inkSoft, fontSize: 12, textAlign: "center" },
-  recent: { marginTop: 18 },
+  recent: { marginTop: 16 },
   recentLabel: { color: colors.inkSoft, fontSize: 13, marginBottom: 8 },
   recentRow: { gap: 8, paddingRight: 8 },
   recentChip: {
     width: 84,
     backgroundColor: colors.card,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: 3,
     padding: 6,
     alignItems: "center",
   },
   recentArt: { width: 64, height: 64 },
   recentName: { color: colors.ink, fontSize: 11, marginTop: 2 },
   emptyHint: { textAlign: "center", color: colors.inkSoft, marginTop: 22, fontSize: 14 },
+  squish: {
+    marginTop: 10,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: chocolate,
+    paddingVertical: 12,
+    alignItems: "center",
+    overflow: "hidden",
+  },
+  squishGloss: {
+    position: "absolute",
+    top: 4,
+    left: 18,
+    right: 18,
+    height: 10,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  squishText: { color: "#FFFCF8", fontSize: 18 },
 });

@@ -2,7 +2,7 @@ import { Redirect } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { CollectionPane } from "@/components/CollectionPane";
 import { TopBar } from "@/components/TopBar";
-import { colors, useWide } from "@/theme";
+import { useWide } from "@/theme";
 
 export default function CollectionScreen() {
   const wide = useWide();
@@ -16,5 +16,5 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
 });

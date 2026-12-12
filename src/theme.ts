@@ -15,6 +15,17 @@ export const colors = {
   cream: "#FBF3E4",
 };
 
+/** The sticker outline used on cards, buttons, and the pals tab. */
+export const chocolate = "#6B3A2A";
+
+export const sticker = {
+  shadowColor: "#F0A0B8",
+  shadowOffset: { width: 3, height: 5 },
+  shadowOpacity: 0.55,
+  shadowRadius: 0,
+  elevation: 4,
+};
+
 export const tierStyle: Record<Tier, { bg: string; fg: string; glow: string }> = {
   common: { bg: "#E7F2E6", fg: "#3E6B4A", glow: "#F4B8C6" },
   rare: { bg: "#E3F2FC", fg: "#1D6394", glow: "#8EC8F8" },
