@@ -1,0 +1,16 @@
+{
+  "name": "Snugglebox",
+  "short_name": "Snugglebox",
+  "description": "A little box. A new friend. Open mystery boxes and collect 29 cuddly pals.",
+  "start_url": "/Snugglebox/",
+  "scope": "/Snugglebox/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF6EE",
+  "theme_color": "#FBF6EE",
+  "icons": [
+    { "src": "/Snugglebox/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/Snugglebox/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/Snugglebox/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

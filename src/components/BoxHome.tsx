@@ -1,7 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BOX_COST, PITY_THRESHOLD, RATES, TIER_LABEL } from "@/config";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BOX_COST, DAILY_GIFT, PITY_THRESHOLD, RATES, TIER_LABEL } from "@/config";
 import { creatureById } from "@/data/creatures";
-import { canOpenBox, formatDuration, freeBoxReady, msUntilFreeBox } from "@/game/logic";
+import { canOpenBox, formatDuration, freeBoxReady, giftReady, goalsReady, msUntilFreeBox } from "@/game/logic";
 import { CreatureArt } from "@/components/CreatureArt";
 import { MysteryBox } from "@/components/MysteryBox";
 import { TopBar } from "@/components/TopBar";
@@ -18,6 +18,12 @@ export function BoxHome() {
   const busy = game.phase === "shake" || game.phase === "pop";
   const pityRatio = Math.min(1, game.state.pity / PITY_THRESHOLD);
   const wait = msUntilFreeBox(game.state, game.now);
+  const gift = giftReady(game.state, game.now);
+  const goals = goalsReady(game.state).length;
+  // On a short screen the box shrinks, so the button and the line under it stay in view.
+  const { height } = useWindowDimensions();
+  const boxScale = height >= 720 ? 1 : height >= 620 ? 0.84 : 0.68;
+  const showBackupTip = !busy && game.state.totalPulls >= 10 && !game.state.backupTipSeen;
 
   const stage = (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -41,6 +47,7 @@ export function BoxHome() {
         phase={game.phase}
         tier={game.presentation?.tier ?? null}
         broke={!affordable}
+        scale={boxScale}
         onPress={() => {
           if (busy) game.skipAnimation();
           else if (!affordable) game.setOverlay({ kind: "rates" });
@@ -65,10 +72,62 @@ export function BoxHome() {
             ? "This one is on the house."
             : affordable
               ? `Next free box in ${formatDuration(wait)}`
-              : `Duplicates turn into stardust. Free box in ${formatDuration(wait)}.`}
+              : gift
+                ? `Today's gift is waiting just below. Free box in ${formatDuration(wait)}.`
+                : goals > 0
+                  ? `A goal is ready to collect below. Free box in ${formatDuration(wait)}.`
+                  : `Duplicates turn into stardust. Free box in ${formatDuration(wait)}.`}
       </Text>
 
-      <Pressable onPress={() => game.setOverlay({ kind: "rates" })} style={styles.odds}>
+      <View style={styles.extras}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={gift ? "Collect today's gift" : "Today's gift is collected. Come back tomorrow"}
+          disabled={!gift || busy}
+          onPress={game.claimGift}
+          style={[styles.extra, gift ? styles.extraReady : styles.extraDone]}
+        >
+          <Text style={[styles.extraText, { fontFamily: type.strong }, !gift && styles.extraTextDone]}>
+            {gift ? `Today's gift  ·  ✦ ${DAILY_GIFT}` : "Gift again tomorrow"}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={goals > 0 ? `Goals. ${goals} ready to collect` : "Goals"}
+          onPress={() => game.setOverlay({ kind: "goals" })}
+          style={[styles.extra, goals > 0 && styles.extraReady]}
+        >
+          <Text style={[styles.extraText, { fontFamily: type.strong }]}>
+            {goals > 0 ? `Goals  ·  ${goals} ready` : "Goals"}
+          </Text>
+        </Pressable>
+      </View>
+
+      {showBackupTip ? (
+        <View style={styles.tip}>
+          <Text style={[styles.tipTitle, { fontFamily: type.strong }]}>Keep your pals safe</Text>
+          <Text style={[styles.tipCopy, { fontFamily: type.body }]}>
+            Your collection lives on this device. A save code is your backup.
+          </Text>
+          <View style={styles.tipRow}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                game.dismissBackupTip();
+                game.setOverlay({ kind: "backup" });
+              }}
+              style={[styles.tipButton, styles.tipButtonMain]}
+            >
+              <Text style={[styles.tipButtonText, { fontFamily: type.strong }]}>Show me how</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={game.dismissBackupTip} style={styles.tipButton}>
+              <Text style={[styles.tipButtonText, { fontFamily: type.strong }]}>Maybe later</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable accessibilityRole="button" onPress={() => game.setOverlay({ kind: "rates" })} style={styles.odds}>
         <Text style={[styles.oddsText, { fontFamily: type.body }]}>
           {RATES.map((rate) => `${Math.round(rate.chance * 100)}% ${TIER_LABEL[rate.tier].toLowerCase()}`).join("  ·  ")}
         </Text>
@@ -83,6 +142,7 @@ export function BoxHome() {
               return (
                 <Pressable
                   key={`${pull.at}-${index}`}
+                  accessibilityRole="button"
                   onPress={() => game.setOverlay({ kind: "detail", creatureId: pull.creatureId })}
                   style={[styles.recentChip, { borderColor: tierStyle[pull.tier].glow }]}
                 >
@@ -169,6 +229,41 @@ const styles = StyleSheet.create({
   ctaText: { color: "#FFFCF8", fontSize: 20 },
   helper: { textAlign: "center", color: colors.ink, marginTop: 10, fontSize: 14 },
   helperSoft: { textAlign: "center", color: colors.inkSoft, marginTop: 2, fontSize: 13 },
+  extras: { flexDirection: "row", gap: 10, marginTop: 12 },
+  extra: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  extraReady: { backgroundColor: "#FFF4D2", borderColor: "#F0D48A" },
+  extraDone: { backgroundColor: "transparent" },
+  extraText: { color: colors.ink, fontSize: 14, textAlign: "center" },
+  extraTextDone: { color: colors.inkSoft },
+  tip: {
+    marginTop: 12,
+    backgroundColor: "#E3F2FC",
+    borderRadius: 16,
+    padding: 12,
+  },
+  tipTitle: { color: "#1D6394", fontSize: 15 },
+  tipCopy: { color: colors.ink, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  tipRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  tipButton: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 9,
+    alignItems: "center",
+    backgroundColor: "rgba(255, 252, 248, 0.7)",
+  },
+  tipButtonMain: { backgroundColor: colors.card },
+  tipButtonText: { color: colors.ink, fontSize: 14 },
   odds: { marginTop: 14, alignItems: "center" },
   oddsText: { color: colors.inkSoft, fontSize: 12, textAlign: "center" },
   recent: { marginTop: 18 },

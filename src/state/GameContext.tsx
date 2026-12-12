@@ -8,7 +8,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { initialState, performPull, forgetFresh, sanitizeName, type GameState, type Presentation } from "@/game/logic";
+import {
+  albumGoalCrossed,
+  claimGift as takeGift,
+  claimGoal as takeGoal,
+  forgetFresh,
+  healClock,
+  initialState,
+  performPull,
+  sanitizeName,
+  snuggle as snugglePal,
+  type GameState,
+  type Presentation,
+} from "@/game/logic";
 import {
   defaultFeedbackPrefs,
   shouldOfferRating,
@@ -18,7 +30,7 @@ import {
   type Thumb,
 } from "@/game/playerFeedback";
 import { clearGame, loadFeedbackPrefs, loadGame, saveFeedbackPrefs, saveGame } from "@/game/storage";
-import { buzz, initFeedback, playSound } from "@/game/feedback";
+import { buzz, initFeedback, playSound, revealSound, setMusic as playMusic } from "@/game/feedback";
 
 export type Phase = "idle" | "shake" | "pop" | "reveal";
 
@@ -30,7 +42,11 @@ export type Overlay =
   | { kind: "detail"; creatureId: string }
   | { kind: "color"; colorId: string }
   | { kind: "enjoy" }
-  | { kind: "feedback"; thumb: Thumb | null };
+  | { kind: "feedback"; thumb: Thumb | null }
+  | { kind: "goals" }
+  | { kind: "backup" }
+  | { kind: "milestone"; goalId: string }
+  | { kind: "mystery"; creatureId?: string; colorId?: string };
 
 type GameContextValue = {
   ready: boolean;
@@ -42,14 +58,26 @@ type GameContextValue = {
   now: number;
   overlay: Overlay;
   setOverlay: (overlay: Overlay) => void;
+  /** The soft tap sound, for small presses that have no sound of their own. */
+  tap: () => void;
   openBox: () => void;
   skipAnimation: () => void;
   dismissReveal: () => void;
   openAnother: () => void;
   setSound: (on: boolean) => void;
   setHaptics: (on: boolean) => void;
+  setMusic: (on: boolean) => void;
   setPlayerName: (name: string) => void;
   resetGame: () => void;
+  /** Collects today's gift. Does nothing if it is already collected. */
+  claimGift: () => void;
+  /** Collects a reached goal. Does nothing if there is nothing to collect. */
+  claimGoal: (goalId: string) => void;
+  /** Snuggles a friend. Returns the stardust it paid, which is 0 once the day's snuggles are used up. */
+  snuggle: (creatureId: string) => number;
+  /** Swaps this device's collection for one read from a save code. */
+  restoreSave: (incoming: GameState) => void;
+  dismissBackupTip: () => void;
   markSeen: (creatureId?: string, colorId?: string) => void;
   rememberFeedbackSent: () => void;
   dismissRatingForever: () => void;
@@ -61,6 +89,11 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [state, setState] = useState<GameState>(initialState);
+  // While the box shakes and pops, the screens keep showing the game as it
+  // was before the pull, so the friend, the stardust and the pity count
+  // can't give the surprise away ahead of the reveal card. The pull itself
+  // is still saved the moment the box is tapped.
+  const [held, setHeld] = useState<GameState | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [presentation, setPresentation] = useState<Presentation | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -71,6 +104,8 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   const presentationRef = useRef(presentation);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const feedbackPrefsRef = useRef<FeedbackPrefs | null>(null);
+  // An album goal reached by a pull waits here until the reveal card is closed.
+  const milestoneRef = useRef<string | null>(null);
   // Saving stays off until the load came back clean or the player changes
   // something, so a failed read can never overwrite a good save with a
   // fresh state (see loadGame in src/game/storage.ts).
@@ -90,7 +125,8 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     void Promise.all([loadGame(), loadFeedbackPrefs()]).then(([loaded, prefs]) => {
       if (cancelled) return;
       feedbackPrefsRef.current = prefs;
-      setState(loaded.state);
+      setState(healClock(loaded.state, Date.now()));
+      playMusic(loaded.state.musicOn);
       setSaveError(loaded.error);
       maySaveRef.current = loaded.error == null;
       setReady(true);
@@ -114,9 +150,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
   const playReveal = useCallback((card: Presentation) => {
     const prefs = stateRef.current;
     const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
-    const sound =
-      card.tier === "legendary" ? "legendary" : card.tier === "epic" ? "epic" : duplicate ? "dupe" : "sparkle";
-    playSound(sound, prefs.soundOn);
+    playSound(revealSound(card.tier, duplicate), prefs.soundOn);
     if (!duplicate && card.tier !== "common") {
       setTimeout(() => playSound(card.isNewCreature ? "sparkle" : "dupe", stateRef.current.soundOn), 280);
     } else if (duplicate && card.tier === "legendary") {
@@ -134,6 +168,9 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       return;
     }
     clearTimers();
+    const reached = albumGoalCrossed(stateRef.current, outcome.state);
+    if (reached) milestoneRef.current = reached.id;
+    setHeld(stateRef.current);
     setState(outcome.state);
     setPresentation(outcome.presentation);
     presentationRef.current = outcome.presentation;
@@ -155,6 +192,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
       setTimeout(() => {
         phaseRef.current = "reveal";
         setPhase("reveal");
+        setHeld(null);
         const card = presentationRef.current;
         if (card) playReveal(card);
       }, 1280),
@@ -166,6 +204,7 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     clearTimers();
     phaseRef.current = "reveal";
     setPhase("reveal");
+    setHeld(null);
     const card = presentationRef.current;
     if (card) playReveal(card);
   }, [clearTimers, playReveal]);
@@ -180,6 +219,16 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     clearTimers();
     phaseRef.current = "idle";
     setPhase("idle");
+    // A freshly reached album goal gets its celebration first. The rating
+    // question can wait for another day.
+    const goalId = milestoneRef.current;
+    milestoneRef.current = null;
+    if (goalId && !stateRef.current.goalsClaimed.includes(goalId)) {
+      playSound(goalId === "album-100" ? "legendary" : "epic", stateRef.current.soundOn);
+      void buzz("success", stateRef.current.hapticsOn);
+      setOverlay({ kind: "milestone", goalId });
+      return;
+    }
     const prefs = feedbackPrefsRef.current;
     if (!card || !prefs) return;
     const now = Date.now();
@@ -207,6 +256,12 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     if (on) void buzz("selection", true);
   }, []);
 
+  const setMusic = useCallback((on: boolean) => {
+    maySaveRef.current = true;
+    setState((current) => ({ ...current, musicOn: on }));
+    playMusic(on, true);
+  }, []);
+
   const setPlayerName = useCallback((name: string) => {
     const clean = sanitizeName(name);
     if (!clean) return;
@@ -222,10 +277,90 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     setPhase("idle");
     setPresentation(null);
     setOverlay(null);
-    const fresh = initialState();
+    setHeld(null);
+    milestoneRef.current = null;
+    // A reset sends the friends home. It doesn't touch how the game sounds.
+    const current = stateRef.current;
+    const fresh: GameState = {
+      ...initialState(),
+      soundOn: current.soundOn,
+      hapticsOn: current.hapticsOn,
+      musicOn: current.musicOn,
+    };
     setState(fresh);
     void clearGame();
   }, [clearTimers]);
+
+  const busyNow = () => phaseRef.current === "shake" || phaseRef.current === "pop";
+
+  const claimGift = useCallback(() => {
+    if (busyNow()) return;
+    const next = takeGift(stateRef.current, Date.now());
+    if (!next) return;
+    maySaveRef.current = true;
+    stateRef.current = next;
+    setState(next);
+    playSound("sparkle", next.soundOn);
+    void buzz("success", next.hapticsOn);
+  }, []);
+
+  const claimGoal = useCallback((goalId: string) => {
+    if (busyNow()) return;
+    const next = takeGoal(stateRef.current, goalId);
+    if (!next) return;
+    maySaveRef.current = true;
+    stateRef.current = next;
+    setState(next);
+    playSound("sparkle", next.soundOn);
+    void buzz("success", next.hapticsOn);
+  }, []);
+
+  const snuggle = useCallback((creatureId: string) => {
+    // No stardust changes hands while a box is mid-open, so the reveal can't be spoiled.
+    if (busyNow()) return 0;
+    const result = snugglePal(stateRef.current, creatureId, Date.now());
+    playSound("snuggle", stateRef.current.soundOn);
+    void buzz("light", stateRef.current.hapticsOn);
+    if (result.gained === 0) return 0;
+    maySaveRef.current = true;
+    stateRef.current = result.state;
+    setState(result.state);
+    return result.gained;
+  }, []);
+
+  const restoreSave = useCallback(
+    (incoming: GameState) => {
+      maySaveRef.current = true;
+      clearTimers();
+      phaseRef.current = "idle";
+      setPhase("idle");
+      setPresentation(null);
+      setHeld(null);
+      milestoneRef.current = null;
+      const current = stateRef.current;
+      const next = healClock(
+        {
+          ...incoming,
+          playerName: incoming.playerName || current.playerName,
+          soundOn: current.soundOn,
+          hapticsOn: current.hapticsOn,
+          musicOn: current.musicOn,
+          backupTipSeen: true,
+        },
+        Date.now(),
+      );
+      stateRef.current = next;
+      setState(next);
+      setOverlay(null);
+      playSound("sparkle", next.soundOn);
+    },
+    [clearTimers],
+  );
+
+  const dismissBackupTip = useCallback(() => {
+    maySaveRef.current = true;
+    setState((current) => (current.backupTipSeen ? current : { ...current, backupTipSeen: true }));
+  }, []);
 
   const rememberFeedbackSent = useCallback(() => {
     const now = Date.now();
@@ -238,6 +373,18 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     setOverlay(null);
   }, [persistFeedbackPrefs]);
 
+  const tap = useCallback(() => {
+    playSound("tap", stateRef.current.soundOn);
+  }, []);
+
+  // What the screens call to show or hide a sheet. Opening one gets the tap
+  // sound; closing stays quiet. The game's own calls above use the plain
+  // setter, so the rating prompt and a new pull don't tap by themselves.
+  const showOverlay = useCallback((next: Overlay) => {
+    if (next) playSound("tap", stateRef.current.soundOn);
+    setOverlay(next);
+  }, []);
+
   const markSeen = useCallback((creatureId?: string, colorId?: string) => {
     maySaveRef.current = true;
     const keys = [
@@ -249,25 +396,48 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     setState((current) => forgetFresh(current, keys));
   }, []);
 
+  // Settings and the name always come from the live state, so a switch
+  // flipped mid-shake still shows as flipped.
+  const shown = useMemo<GameState>(
+    () =>
+      held
+        ? {
+            ...held,
+            soundOn: state.soundOn,
+            hapticsOn: state.hapticsOn,
+            musicOn: state.musicOn,
+            playerName: state.playerName,
+          }
+        : state,
+    [held, state],
+  );
+
   const value = useMemo<GameContextValue>(
     () => ({
       ready,
       saveError,
-      state,
+      state: shown,
       phase,
       presentation,
       fontsOn,
       now,
       overlay,
-      setOverlay,
+      setOverlay: showOverlay,
+      tap,
       openBox,
       skipAnimation,
       dismissReveal,
       openAnother,
       setSound,
       setHaptics,
+      setMusic,
       setPlayerName,
       resetGame,
+      claimGift,
+      claimGoal,
+      snuggle,
+      restoreSave,
+      dismissBackupTip,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,
@@ -275,20 +445,28 @@ export function GameProvider({ children, fontsOn }: { children: ReactNode; fonts
     [
       ready,
       saveError,
-      state,
+      shown,
       phase,
       presentation,
       fontsOn,
       now,
       overlay,
+      showOverlay,
+      tap,
       openBox,
       skipAnimation,
       dismissReveal,
       openAnother,
       setSound,
       setHaptics,
+      setMusic,
       setPlayerName,
       resetGame,
+      claimGift,
+      claimGoal,
+      snuggle,
+      restoreSave,
+      dismissBackupTip,
       markSeen,
       rememberFeedbackSent,
       dismissRatingForever,

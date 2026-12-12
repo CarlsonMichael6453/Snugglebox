@@ -17,12 +17,15 @@ export function MysteryBox({
   phase,
   tier,
   broke,
+  scale = 1,
   onPress,
 }: {
   phase: Phase;
   tier: Tier | null;
   /** Not enough stardust and no free box. Tapping explains how to get more. */
   broke: boolean;
+  /** Below 1 on short screens. The box keeps its shape and just takes less room. */
+  scale?: number;
   onPress: () => void;
 }) {
   const busy = phase === "shake" || phase === "pop";
@@ -102,76 +105,83 @@ export function MysteryBox({
   const orbitSpin = orbit.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        busy ? "Skip the animation" : broke ? "Not enough stardust. Show how to get more" : "Open the mystery box"
-      }
-      accessibilityState={{ busy }}
-      onPress={onPress}
-      style={styles.hit}
-    >
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.glow,
-          { backgroundColor: glowColor, opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.9] }) },
-        ]}
-      />
-      {phase === "idle" ? (
-        <Animated.View pointerEvents="none" style={[styles.orbit, { transform: [{ rotate: orbitSpin }] }]}>
-          <View style={[styles.spark, { top: 8, left: 108 }]} />
-          <View style={[styles.spark, { bottom: 30, left: 16 }]} />
-          <View style={[styles.spark, { bottom: 24, right: 18 }]} />
-        </Animated.View>
-      ) : null}
-      <View style={styles.shadow} />
-      <Animated.View style={{ transform: [{ translateY: phase === "idle" ? bobY : 0 }, { rotate }] }}>
-        <Animated.View style={[styles.lidWrap, { transform: [{ translateY: lidY }, { rotate: lidSpin }] }]}>
-          <View style={styles.bowRow}>
-            <View style={styles.bow} />
-            <View style={styles.knot} />
-            <View style={styles.bow} />
-          </View>
-          <LinearGradient colors={["#F8C9D4", "#F3A9BA"]} style={styles.lid} />
-          <View style={styles.lidRibbon} />
-        </Animated.View>
-        <LinearGradient colors={["#E9899A", "#D86B80"]} style={styles.body}>
-          <View style={styles.ribbon} />
-          <View style={styles.face}>
-            <View style={styles.eyes}>
-              <View style={styles.eye} />
-              <View style={styles.eye} />
-            </View>
-            <View style={styles.smile} />
-          </View>
-        </LinearGradient>
-      </Animated.View>
-      {sparks.map((spark, index) => (
+    <View style={[styles.room, { height: BOX_HEIGHT * scale }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          busy ? "Skip the animation" : broke ? "Not enough stardust. Show how to get more" : "Open the mystery box"
+        }
+        accessibilityState={{ busy }}
+        onPress={onPress}
+        style={[styles.hit, scale === 1 ? null : { transform: [{ scale }] }]}
+      >
         <Animated.View
-          key={index}
           pointerEvents="none"
           style={[
-            styles.particle,
-            {
-              width: spark.size,
-              height: spark.size,
-              borderRadius: spark.size / 2,
-              backgroundColor: index % 3 === 0 ? "#FFE7A8" : glowColor,
-              opacity: spark.opacity,
-              transform: [{ translateX: spark.x }, { translateY: spark.y }],
-            },
+            styles.glow,
+            { backgroundColor: glowColor, opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.9] }) },
           ]}
         />
-      ))}
-    </Pressable>
+        {phase === "idle" ? (
+          <Animated.View pointerEvents="none" style={[styles.orbit, { transform: [{ rotate: orbitSpin }] }]}>
+            <View style={[styles.spark, { top: 8, left: 108 }]} />
+            <View style={[styles.spark, { bottom: 30, left: 16 }]} />
+            <View style={[styles.spark, { bottom: 24, right: 18 }]} />
+          </Animated.View>
+        ) : null}
+        <View style={styles.shadow} />
+        <Animated.View style={{ transform: [{ translateY: phase === "idle" ? bobY : 0 }, { rotate }] }}>
+          <Animated.View style={[styles.lidWrap, { transform: [{ translateY: lidY }, { rotate: lidSpin }] }]}>
+            <View style={styles.bowRow}>
+              <View style={styles.bow} />
+              <View style={styles.knot} />
+              <View style={styles.bow} />
+            </View>
+            <LinearGradient colors={["#F8C9D4", "#F3A9BA"]} style={styles.lid} />
+            <View style={styles.lidRibbon} />
+          </Animated.View>
+          <LinearGradient colors={["#E9899A", "#D86B80"]} style={styles.body}>
+            <View style={styles.ribbon} />
+            <View style={styles.face}>
+              <View style={styles.eyes}>
+                <View style={styles.eye} />
+                <View style={styles.eye} />
+              </View>
+              <View style={styles.smile} />
+            </View>
+          </LinearGradient>
+        </Animated.View>
+        {sparks.map((spark, index) => (
+          <Animated.View
+            key={index}
+            pointerEvents="none"
+            style={[
+              styles.particle,
+              {
+                width: spark.size,
+                height: spark.size,
+                borderRadius: spark.size / 2,
+                backgroundColor: index % 3 === 0 ? "#FFE7A8" : glowColor,
+                opacity: spark.opacity,
+                transform: [{ translateX: spark.x }, { translateY: spark.y }],
+              },
+            ]}
+          />
+        ))}
+      </Pressable>
+    </View>
   );
 }
 
+const BOX_HEIGHT = 270;
+
 const styles = StyleSheet.create({
+  // The space the box takes up. When the box is scaled down it overflows this
+  // evenly above and below, which is exactly the room the smaller box leaves free.
+  room: { alignItems: "center", justifyContent: "center" },
   hit: {
     width: 250,
-    height: 270,
+    height: BOX_HEIGHT,
     alignItems: "center",
     justifyContent: "flex-end",
     alignSelf: "center",

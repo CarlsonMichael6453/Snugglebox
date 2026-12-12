@@ -11,7 +11,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GAME_NAME } from "@/config";
-import { sanitizeName } from "@/game/logic";
+import { clampName, sanitizeName } from "@/game/logic";
+import { decodeSave, saveCodeProblem } from "@/game/saveCode";
 import { useGame, useType } from "@/state/GameContext";
 import { colors } from "@/theme";
 
@@ -21,7 +22,24 @@ export function WelcomeScreen() {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState("");
   const [hint, setHint] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeProblem, setCodeProblem] = useState<string | null>(null);
   const clean = sanitizeName(draft);
+
+  function restore() {
+    const result = decodeSave(code);
+    if (!result.ok) {
+      setCodeProblem(saveCodeProblem(result.reason));
+      return;
+    }
+    // A code made before a name was chosen has none, so keep whatever is typed above.
+    game.restoreSave(result.state.playerName ? result.state : { ...result.state, playerName: clean });
+    if (!result.state.playerName && !clean) {
+      setRestoring(false);
+      setHint("Your pals are back. They just need a name for the lid.");
+    }
+  }
 
   function submit() {
     if (!clean) {
@@ -66,7 +84,7 @@ export function WelcomeScreen() {
           <TextInput
             value={draft}
             onChangeText={(value) => {
-              setDraft(value);
+              setDraft(clampName(value));
               if (hint) setHint(null);
             }}
             onSubmitEditing={submit}
@@ -87,6 +105,40 @@ export function WelcomeScreen() {
           <Text style={[styles.hint, { fontFamily: type.body }]}>
             {hint ?? "Saved on this device, with the rest of your collection."}
           </Text>
+
+          {restoring ? (
+            <View style={styles.restore}>
+              <TextInput
+                value={code}
+                onChangeText={(value) => {
+                  setCode(value);
+                  if (codeProblem) setCodeProblem(null);
+                }}
+                multiline
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Paste a save code"
+                placeholderTextColor="#C4A894"
+                accessibilityLabel="Paste a save code"
+                style={[styles.codeInput, { fontFamily: type.body }]}
+              />
+              {codeProblem ? <Text style={[styles.codeProblem, { fontFamily: type.body }]}>{codeProblem}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={!code.trim()}
+                onPress={restore}
+                style={[styles.restoreButton, !code.trim() && styles.restoreOff]}
+              >
+                <Text style={[styles.restoreButtonText, { fontFamily: type.strong }]}>Bring my pals back</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => setRestoring(true)} style={styles.restoreLink}>
+              <Text style={[styles.restoreLinkText, { fontFamily: type.strong }]}>I have a save code</Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -195,4 +247,31 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: "#FFFCF8", fontSize: 20 },
   hint: { color: colors.inkSoft, fontSize: 13, textAlign: "center", marginTop: 10, lineHeight: 18 },
+  restoreLink: { marginTop: 8, paddingVertical: 8, paddingHorizontal: 12 },
+  restoreLinkText: { color: colors.coralDeep, fontSize: 14 },
+  restore: { width: "100%", marginTop: 12 },
+  codeInput: {
+    width: "100%",
+    height: 76,
+    backgroundColor: "#FFF9F4",
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: "#F3C9D4",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    color: colors.ink,
+    textAlignVertical: "top",
+  },
+  codeProblem: { color: "#8E3A4A", fontSize: 13, textAlign: "center", marginTop: 8 },
+  restoreButton: {
+    width: "100%",
+    marginTop: 10,
+    backgroundColor: "#F6EFE6",
+    borderRadius: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  restoreOff: { opacity: 0.55 },
+  restoreButtonText: { color: colors.ink, fontSize: 16 },
 });

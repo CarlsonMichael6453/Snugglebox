@@ -192,8 +192,9 @@ export const CREATURES: Creature[] = [
     description: "A velvet bunny so soft that dust motes land on her just to rest.",
   },
   {
+    // The id stays "nebby" so saved collections and the art files keep working.
     id: "nebby",
-    name: "Nebby",
+    name: "Starpurr",
     tier: "legendary",
     description: "A cosmic cat with a galaxy in their fur and a comet for a tail.",
   },

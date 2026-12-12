@@ -1,24 +1,50 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import {
   BOX_COST,
+  DAILY_GIFT,
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
   GAME_NAME,
+  GAME_URL,
   MOCHI_COLOR_PITY,
   NEW_FRIEND_BONUS,
   PITY_THRESHOLD,
   RATES,
+  SNUGGLE_DUST,
+  SNUGGLES_PER_DAY,
   SPARKLE_DUST,
   TIER_LABEL,
   TIERS,
 } from "@/config";
 import { MOCHI_COLORS, creatureById, mochiById } from "@/data/creatures";
-import { canOpenBox, rareColorShare, sanitizeName, type Pose } from "@/game/logic";
+import { canOpenBox, clampName, rareColorShare, sanitizeName, snugglesLeft, type Pose } from "@/game/logic";
+import { canBuzz, shareText } from "@/game/share";
 import { CreatureArt } from "@/components/CreatureArt";
 import { EnjoyPrompt, FeedbackSheet } from "@/components/FeedbackSheet";
+import { BackupSheet, GoalsSheet, MilestoneSheet, MysterySheet } from "@/components/MoreSheets";
 import { useGame, useType } from "@/state/GameContext";
 import { colors, tierStyle } from "@/theme";
+
+const USE_NATIVE_DRIVER = Platform.OS !== "web";
+
+// On the web the switch thumb is teal unless it is told otherwise.
+const switchLook = {
+  trackColor: { true: colors.coral, false: "#E4D3C2" },
+  thumbColor: "#FFFCF8",
+  ...(Platform.OS === "web" ? ({ activeThumbColor: "#FFFCF8" } as object) : null),
+};
 
 function Scrim({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   return (
@@ -41,6 +67,12 @@ export function GameOverlays() {
       {game.overlay?.kind === "reset" ? <ResetSheet /> : null}
       {game.overlay?.kind === "enjoy" ? <EnjoyPrompt /> : null}
       {game.overlay?.kind === "feedback" ? <FeedbackSheet initialThumb={game.overlay.thumb} /> : null}
+      {game.overlay?.kind === "goals" ? <GoalsSheet /> : null}
+      {game.overlay?.kind === "backup" ? <BackupSheet /> : null}
+      {game.overlay?.kind === "milestone" ? <MilestoneSheet goalId={game.overlay.goalId} /> : null}
+      {game.overlay?.kind === "mystery" ? (
+        <MysterySheet creatureId={game.overlay.creatureId} colorId={game.overlay.colorId} />
+      ) : null}
     </>
   );
 }
@@ -49,12 +81,27 @@ function RevealCard() {
   const game = useGame();
   const type = useType();
   const card = game.presentation;
+  const { height } = useWindowDimensions();
+  const [shareNote, setShareNote] = useState<string | null>(null);
   if (!card) return null;
   const creature = creatureById(card.creatureId);
   const color = card.mochiColorId ? mochiById(card.mochiColorId) : undefined;
   const style = tierStyle[card.tier];
   const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
   const affordable = canOpenBox(game.state, game.now);
+  // Short screens get a smaller picture, so the buttons never fall off the bottom.
+  const artSize = Math.round(Math.max(110, Math.min(220, height - 350)));
+  const who = color && creature ? `a ${color.name} ${creature.name}` : (creature?.name ?? "a new friend");
+
+  const share = () => {
+    game.tap();
+    const words = card.isNewCreature ? `I just met ${who} in ${GAME_NAME}!` : `${who} popped out of my ${GAME_NAME}!`;
+    void shareText(words.charAt(0).toUpperCase() + words.slice(1), GAME_URL).then((result) => {
+      if (result === "copied") setShareNote("Ready to paste");
+      else if (result === "failed") setShareNote("Couldn't share this time");
+      else setShareNote(null);
+    });
+  };
 
   return (
     <View style={styles.scrim}>
@@ -66,7 +113,7 @@ function RevealCard() {
           creatureId={card.creatureId}
           pose={card.pose}
           colorId={card.mochiColorId}
-          style={styles.revealArt}
+          style={[styles.revealArt, { width: artSize, height: artSize }]}
         />
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
         {color ? <Text style={[styles.colorName, { fontFamily: type.strong }]}>{color.name}{color.rare ? "  ✦" : ""}</Text> : null}
@@ -80,10 +127,11 @@ function RevealCard() {
           </Text>
         </View>
         <View style={styles.revealActions}>
-          <Pressable style={styles.secondary} onPress={game.dismissReveal}>
+          <Pressable accessibilityRole="button" style={styles.secondary} onPress={game.dismissReveal}>
             <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Sweet</Text>
           </Pressable>
           <Pressable
+            accessibilityRole="button"
             style={[styles.primary, !affordable && styles.ctaOff]}
             disabled={!affordable}
             onPress={game.openAnother}
@@ -93,6 +141,9 @@ function RevealCard() {
             </Text>
           </Pressable>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Share this friend" onPress={share} style={styles.shareLink}>
+          <Text style={[styles.shareText, { fontFamily: type.strong }]}>{shareNote ?? "Share"}</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -104,20 +155,44 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
   const creature = creatureById(creatureId);
   const progress = game.state.creatures[creatureId];
   const [pose, setPose] = useState<Pose>(progress?.poses.includes(1) ? 1 : 2);
+  const [thanks, setThanks] = useState<string | null>(null);
+  const squish = useRef(new Animated.Value(1)).current;
   if (!creature || !progress) return null;
   const owned = progress.poses.includes(pose);
   const palette = tierStyle[creature.tier];
+  const left = snugglesLeft(game.state, game.now);
+
+  const snuggle = () => {
+    const gained = game.snuggle(creature.id);
+    setThanks(gained > 0 ? `${creature.name} loved that. ✦ +${gained}` : `${creature.name} loved that.`);
+    squish.setValue(1);
+    Animated.sequence([
+      Animated.timing(squish, { toValue: 0.9, duration: 90, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.spring(squish, { toValue: 1, friction: 3, tension: 140, useNativeDriver: USE_NATIVE_DRIVER }),
+    ]).start();
+  };
 
   return (
     <Scrim onClose={() => game.setOverlay(null)}>
-      <View style={styles.sheet}>
+      <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheet}>
         <View style={[styles.badge, { backgroundColor: palette.bg, alignSelf: "flex-start" }]}>
           <Text style={[styles.badgeText, { color: palette.fg, fontFamily: type.strong }]}>{TIER_LABEL[creature.tier]}</Text>
         </View>
-        <CreatureArt creatureId={creature.id} pose={pose} locked={!owned} style={styles.detailArt} />
+        <Animated.View style={{ transform: [{ scale: squish }] }}>
+          <CreatureArt creatureId={creature.id} pose={pose} locked={!owned} style={styles.detailArt} />
+        </Animated.View>
         <View style={styles.poseRow}>
           {([1, 2] as Pose[]).map((look) => (
-            <Pressable key={look} onPress={() => setPose(look)} style={[styles.poseButton, pose === look && styles.poseButtonOn]}>
+            <Pressable
+              key={look}
+              accessibilityRole="button"
+              accessibilityState={{ selected: pose === look }}
+              onPress={() => {
+                if (pose !== look) game.tap();
+                setPose(look);
+              }}
+              style={[styles.poseButton, pose === look && styles.poseButtonOn]}
+            >
               <Text style={[styles.poseText, { fontFamily: type.body }]}>
                 Look {look}
                 {progress.poses.includes(look) ? "" : " · hidden"}
@@ -140,10 +215,25 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
             })}
           </View>
         ) : null}
-        <Pressable style={styles.primary} onPress={() => game.setOverlay(null)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Snuggle ${creature.name}`}
+          onPress={snuggle}
+          style={styles.snuggle}
+        >
+          <Text style={[styles.snuggleText, { fontFamily: type.display }]}>♥  Snuggle</Text>
+        </Pressable>
+        <Text style={[styles.snuggleNote, { fontFamily: type.body }]}>
+          {thanks ??
+            (left > 0
+              ? `Your first ${SNUGGLES_PER_DAY} snuggles each day give ✦ ${SNUGGLE_DUST} each.`
+              : "Snuggles are always free. The stardust comes back tomorrow.")}
+          {thanks && left > 0 ? `  ${left} more with stardust today.` : ""}
+        </Text>
+        <Pressable accessibilityRole="button" style={styles.primary} onPress={() => game.setOverlay(null)}>
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Close</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </Scrim>
   );
 }
@@ -163,7 +253,7 @@ function ColorSheet({ colorId }: { colorId: string }) {
           {color.rare ? "A rare bake of Mochi Bun." : "One of Mochi Bun's everyday colors."} Found {count}{" "}
           {count === 1 ? "time" : "times"}.
         </Text>
-        <Pressable style={styles.primary} onPress={() => game.setOverlay(null)}>
+        <Pressable accessibilityRole="button" style={styles.primary} onPress={() => game.setOverlay(null)}>
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Close</Text>
         </Pressable>
       </View>
@@ -177,6 +267,13 @@ function SettingsSheet() {
   const [draft, setDraft] = useState(game.state.playerName);
   const nextName = sanitizeName(draft);
   const canSave = Boolean(nextName) && nextName !== game.state.playerName;
+  const saveName = () => {
+    if (!canSave) return;
+    game.setPlayerName(draft);
+    game.setOverlay(null);
+  };
+  // An iPhone in Safari and most computers can't buzz, so the switch would do nothing there.
+  const buzzes = canBuzz();
   return (
     <Scrim onClose={() => game.setOverlay(null)}>
       <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
@@ -184,38 +281,47 @@ function SettingsSheet() {
         <Text style={[styles.rowLabel, { fontFamily: type.body, marginTop: 12 }]}>Your name</Text>
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(value) => setDraft(clampName(value))}
+          onSubmitEditing={saveName}
           maxLength={40}
           placeholder="Your name"
           placeholderTextColor="#C4A894"
           autoCapitalize="words"
           autoCorrect={false}
           autoComplete="off"
+          returnKeyType="done"
           accessibilityLabel="Your name"
           style={[styles.nameInput, { fontFamily: type.display }]}
         />
         <Pressable
           accessibilityRole="button"
           disabled={!canSave}
-          onPress={() => {
-            game.setPlayerName(draft);
-            game.setOverlay(null);
-          }}
+          onPress={saveName}
           style={[styles.nameSave, !canSave && styles.ctaOff]}
         >
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Save name</Text>
         </Pressable>
         <View style={styles.row}>
           <Text style={[styles.rowLabel, { fontFamily: type.body }]}>Sound</Text>
-          <Switch value={game.state.soundOn} onValueChange={game.setSound} trackColor={{ true: colors.coral, false: "#E4D3C2" }} />
+          <Switch accessibilityLabel="Sound" value={game.state.soundOn} onValueChange={game.setSound} {...switchLook} />
         </View>
         <View style={styles.row}>
-          <Text style={[styles.rowLabel, { fontFamily: type.body }]}>Haptics</Text>
-          <Switch value={game.state.hapticsOn} onValueChange={game.setHaptics} trackColor={{ true: colors.coral, false: "#E4D3C2" }} />
+          <Text style={[styles.rowLabel, { fontFamily: type.body }]}>Music</Text>
+          <Switch accessibilityLabel="Music" value={game.state.musicOn} onValueChange={game.setMusic} {...switchLook} />
         </View>
+        {buzzes ? (
+          <View style={styles.row}>
+            <Text style={[styles.rowLabel, { fontFamily: type.body }]}>Haptics</Text>
+            <Switch accessibilityLabel="Haptics" value={game.state.hapticsOn} onValueChange={game.setHaptics} {...switchLook} />
+          </View>
+        ) : null}
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          {GAME_NAME} keeps everything on this device.
+          {GAME_NAME} keeps everything on this device. A save code is your backup, and it moves your pals to a new
+          phone.
         </Text>
+        <Pressable accessibilityRole="button" onPress={() => game.setOverlay({ kind: "backup" })} style={styles.backup}>
+          <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Back up your pals</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Feedback"
@@ -224,10 +330,10 @@ function SettingsSheet() {
         >
           <Text style={[styles.feedbackText, { fontFamily: type.strong }]}>Feedback</Text>
         </Pressable>
-        <Pressable style={styles.danger} onPress={() => game.setOverlay({ kind: "reset" })}>
+        <Pressable accessibilityRole="button" style={styles.danger} onPress={() => game.setOverlay({ kind: "reset" })}>
           <Text style={[styles.dangerText, { fontFamily: type.strong }]}>Reset collection</Text>
         </Pressable>
-        <Pressable style={styles.secondary} onPress={() => game.setOverlay(null)}>
+        <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => game.setOverlay(null)}>
           <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Done</Text>
         </Pressable>
       </ScrollView>
@@ -271,7 +377,13 @@ function RatesSheet() {
             {TIER_LABEL[tier]} duplicate · ✦ {DUPE_STARDUST[tier]}
           </Text>
         ))}
-        <Pressable style={styles.primary} onPress={() => game.setOverlay(null)}>
+        <Text style={[styles.look, { fontFamily: type.body }]}>More ways to get stardust</Text>
+        <Text style={[styles.rateLine, { fontFamily: type.body }]}>Today's gift · ✦ {DAILY_GIFT} once a day</Text>
+        <Text style={[styles.rateLine, { fontFamily: type.body }]}>Goals · paid once each as your album grows</Text>
+        <Text style={[styles.rateLine, { fontFamily: type.body }]}>
+          Snuggles · ✦ {SNUGGLE_DUST} each, for the first {SNUGGLES_PER_DAY} a day
+        </Text>
+        <Pressable accessibilityRole="button" style={styles.primary} onPress={() => game.setOverlay(null)}>
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>Got it</Text>
         </Pressable>
       </ScrollView>
@@ -287,12 +399,16 @@ function ResetSheet() {
       <View style={styles.sheet}>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>Send every friend home?</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          This clears your name, the collection, stardust, pity, and the free-box timer. It can't be undone.
+          This clears your name, the collection, stardust, goals, pity, and the free-box timer. It can't be undone,
+          unless you copy your save code first.
         </Text>
-        <Pressable style={styles.danger} onPress={game.resetGame}>
+        <Pressable accessibilityRole="button" style={styles.backup} onPress={() => game.setOverlay({ kind: "backup" })}>
+          <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Get my save code first</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={styles.danger} onPress={game.resetGame}>
           <Text style={[styles.dangerText, { fontFamily: type.strong }]}>Reset</Text>
         </Pressable>
-        <Pressable style={styles.secondary} onPress={() => game.setOverlay({ kind: "settings" })}>
+        <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => game.setOverlay({ kind: "settings" })}>
           <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Keep them</Text>
         </Pressable>
       </View>
@@ -365,6 +481,24 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   feedbackText: { color: colors.coralDeep, fontSize: 16 },
+  backup: {
+    borderRadius: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "#F6EFE6",
+    marginTop: 12,
+  },
+  shareLink: { marginTop: 10, paddingVertical: 6, paddingHorizontal: 16 },
+  shareText: { color: colors.coralDeep, fontSize: 15 },
+  snuggle: {
+    borderRadius: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "#F8D0D8",
+    marginTop: 14,
+  },
+  snuggleText: { color: colors.coralDeep, fontSize: 18 },
+  snuggleNote: { color: colors.inkSoft, fontSize: 13, textAlign: "center", marginTop: 6 },
   danger: {
     borderRadius: 16,
     paddingVertical: 12,

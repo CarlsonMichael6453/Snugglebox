@@ -43,7 +43,9 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
         <Text style={[styles.summaryTitle, { fontFamily: type.display }]}>
           {stats.discovered}/{stats.creatureTotal} friends
         </Text>
-        <Text style={[styles.summaryPct, { fontFamily: type.strong }]}>{Math.round(stats.percent * 100)}% album</Text>
+        <Text style={[styles.summaryPct, { fontFamily: type.strong }]}>
+          {stats.album >= stats.albumTotal ? "Album complete ✦" : `${Math.floor(stats.percent * 100)}% album`}
+        </Text>
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${stats.percent * 100}%` }]} />
         </View>
@@ -60,7 +62,16 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
           const active = filter === item;
           const label = item === "all" ? "All" : item === "mochi" ? "Mochi" : TIER_LABEL[item];
           return (
-            <Pressable key={item} onPress={() => setFilter(item)} style={[styles.chip, active && styles.chipOn]}>
+            <Pressable
+              key={item}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                if (!active) game.tap();
+                setFilter(item);
+              }}
+              style={[styles.chip, active && styles.chipOn]}
+            >
               <Text style={[styles.chipText, { fontFamily: type.body }, active && styles.chipTextOn]}>{label}</Text>
             </Pressable>
           );
@@ -75,9 +86,14 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
             return (
               <Pressable
                 key={color.id}
+                accessibilityRole="button"
+                accessibilityLabel={found ? `${color.name} Mochi` : `${color.name} Mochi, not baked yet`}
                 style={[styles.cell, { width: cell }]}
                 onPress={() => {
-                  if (!found) return;
+                  if (!found) {
+                    game.setOverlay({ kind: "mystery", colorId: color.id });
+                    return;
+                  }
                   game.markSeen(undefined, color.id);
                   game.setOverlay({ kind: "color", colorId: color.id });
                 }}
@@ -104,9 +120,14 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
             return (
               <Pressable
                 key={creature.id}
+                accessibilityRole="button"
+                accessibilityLabel={found ? creature.name : `${creature.name}, not met yet`}
                 style={[styles.cell, { width: cell }]}
                 onPress={() => {
-                  if (!found) return;
+                  if (!found) {
+                    game.setOverlay({ kind: "mystery", creatureId: creature.id });
+                    return;
+                  }
                   game.markSeen(creature.id);
                   game.setOverlay({ kind: "detail", creatureId: creature.id });
                 }}

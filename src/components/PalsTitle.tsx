@@ -5,6 +5,9 @@ import { useType } from "@/state/GameContext";
 
 const BLUE = "#9FD8FF";
 const PINK = "#FFB6D9";
+// The tab label is small, so it gets deeper shades of the same two colors to stay readable.
+const TAB_BLUE = "#2E7FBF";
+const TAB_PINK = "#C94F86";
 const HALO = [
   [-1, 0],
   [1, 0],
@@ -29,7 +32,7 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
   const letters = Array.from(label);
   const clock = useRef(new Animated.Value(0)).current;
   const preferred = variant === "tab" ? 14 : 32;
-  const min = variant === "tab" ? 10 : 16;
+  const min = variant === "tab" ? 11 : 16;
   const amplitude = variant === "tab" ? 3 : 6;
   const available = variant === "tab" ? Math.min(windowWidth, 520) / 2 - 28 : measured;
   const fontSize = fittedSize(available, letters.length, preferred, min);
@@ -69,7 +72,7 @@ export function PalsTitle({ name, variant }: { name: string; variant: "tab" | "s
       }}
     >
       {letters.map((char, index) => {
-        const color = index % 2 === 0 ? BLUE : PINK;
+        const color = variant === "tab" ? (index % 2 === 0 ? TAB_BLUE : TAB_PINK) : index % 2 === 0 ? BLUE : PINK;
         if (char === " ") {
           return <View key={`space-${index}`} style={{ width: fontSize * 0.34 }} />;
         }

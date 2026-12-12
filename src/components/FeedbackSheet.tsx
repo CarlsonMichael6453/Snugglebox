@@ -118,11 +118,11 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
       <Scrim onClose={() => game.setOverlay(null)}>
         <View style={styles.sheet}>
           <Text style={[styles.spark, { fontFamily: type.display }]}>✦</Text>
-          <Text style={[styles.title, { fontFamily: type.display }]}>Thank you</Text>
+          <Text style={[styles.title, { fontFamily: type.display }]}>One more step</Text>
           <Text style={[styles.copy, { fontFamily: type.body }]}>
             {Platform.OS === "web"
-              ? "Your mail app should open with the note ready to send. Didn't open? Copy the note and email it to:"
-              : "Your mail app has a draft ready. Send it, and the box will be extra snuggly."}
+              ? "Your mail app should open with the note ready. Press send there to finish. Didn't open? Copy the note and email it to:"
+              : "Your mail app has a draft ready. Press send there to finish, and the box will be extra snuggly."}
           </Text>
           {Platform.OS === "web" ? (
             <Text selectable style={[styles.address, { fontFamily: type.strong }]}>
@@ -215,6 +215,9 @@ export function FeedbackSheet({ initialThumb }: { initialThumb: Thumb | null }) 
           <Text style={[styles.primaryText, { fontFamily: type.display }]}>
             {kind === "bug" ? "Send bug report" : "Send note"}
           </Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => game.setOverlay(null)} style={styles.copyButton}>
+          <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Not now</Text>
         </Pressable>
       </ScrollView>
     </Scrim>

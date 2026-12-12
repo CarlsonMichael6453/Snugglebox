@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="A little box. A new friend. Open mystery boxes and collect 29 cuddly pals." />
+    <meta name="theme-color" content="#FBF6EE" />
+
+    <!--
+      Home screen. Every path here starts with /Snugglebox/ because that is where
+      GitHub Pages serves the game (experiments.baseUrl in app.json). If the game
+      moves, change these, public/manifest.json and GAME_URL in src/config.ts together.
+    -->
+    <link rel="manifest" href="/Snugglebox/manifest.json" />
+    <link rel="apple-touch-icon" href="/Snugglebox/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Snugglebox" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- The preview shown when the link is shared in a message or a post. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Snugglebox" />
+    <meta property="og:title" content="Snugglebox" />
+    <meta property="og:description" content="A little box. A new friend. Open mystery boxes and collect 29 cuddly pals." />
+    <meta property="og:url" content="https://carlsonmichael6453.github.io/Snugglebox/" />
+    <meta property="og:image" content="https://carlsonmichael6453.github.io/Snugglebox/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Snugglebox. Six plush pals beside the words A little box, a new friend." />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+        background: #f6efe4;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Snugglebox needs JavaScript to open its boxes. Turn it on in your browser, then reload.</noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>

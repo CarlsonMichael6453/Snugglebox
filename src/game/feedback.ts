@@ -13,13 +13,22 @@ const sources = {
   legendary: require("../../assets/sounds/legendary.wav"),
   dupe: require("../../assets/sounds/dupe.wav"),
   sparkle: require("../../assets/sounds/sparkle.wav"),
+  snuggle: require("../../assets/sounds/snuggle.wav"),
   ui: require("../../assets/sounds/ui.wav"),
 } as const;
+
+/** The lullaby is a longer file, so it is only loaded if the player turns music on. */
+const musicSource = require("../../assets/sounds/lullaby.mp3");
+const MUSIC_VOLUME = 0.22;
 
 export type SoundName = keyof typeof sources;
 
 let players: Partial<Record<SoundName, AudioPlayer>> | null = null;
 let ready = false;
+let music: AudioPlayer | null = null;
+let musicWanted = false;
+/** On the web nothing may play until the player has tapped once. */
+let tapped = Platform.OS !== "web";
 
 export async function initFeedback(): Promise<void> {
   if (ready) return;
@@ -63,8 +72,52 @@ function unlockOnFirstTap(): void {
       }
     }
     for (const event of events) document.removeEventListener(event, unlock, true);
+    tapped = true;
+    if (musicWanted) startMusic();
   };
   for (const event of events) document.addEventListener(event, unlock, true);
+  // Music stops when the game is put away and picks up when it comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (!music) return;
+    try {
+      if (document.hidden) music.pause();
+      else if (musicWanted && tapped) music.play();
+    } catch {
+      // Music is a treat, never a blocker.
+    }
+  });
+}
+
+function startMusic(): void {
+  try {
+    if (!music) {
+      music = createAudioPlayer(musicSource);
+      music.loop = true;
+      music.volume = MUSIC_VOLUME;
+    }
+    music.play();
+  } catch {
+    // Music is a treat, never a blocker.
+  }
+}
+
+/**
+ * Turns the lullaby on or off. Pass fromTap when the player just flipped the
+ * switch; a saved "on" from an earlier visit waits for their first tap, because
+ * browsers refuse to start music by themselves.
+ */
+export function setMusic(on: boolean, fromTap = false): void {
+  musicWanted = on;
+  if (!on) {
+    try {
+      music?.pause();
+    } catch {
+      // Already quiet.
+    }
+    return;
+  }
+  if (fromTap) tapped = true;
+  if (tapped) startMusic();
 }
 
 export function playSound(name: SoundName, enabled: boolean): void {
@@ -99,8 +152,11 @@ export async function buzz(
   }
 }
 
+/**
+ * The tune for a reveal. Each tier has its own, one note longer than the last,
+ * and a duplicate below Epic gets the short chime instead.
+ */
 export function revealSound(tier: Tier, duplicate: boolean): SoundName {
-  if (duplicate && tier !== "legendary") return "dupe";
   if (tier === "legendary" || tier === "epic") return tier;
-  return duplicate ? "dupe" : "sparkle";
+  return duplicate ? "dupe" : tier;
 }

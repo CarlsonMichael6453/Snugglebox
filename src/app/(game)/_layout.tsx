@@ -10,13 +10,14 @@ export default function GameLayout() {
   const wide = useWide();
   const insets = useSafeAreaInsets();
   const type = useType();
-  const { state } = useGame();
+  const { state, tap } = useGame();
   const pals = state.playerName ? palsTitle(state.playerName) : "Your Pals";
 
   return (
     <View style={styles.desk}>
       <View style={[styles.frame, wide && styles.frameWide]}>
         <Tabs
+          screenListeners={{ tabPress: tap }}
           screenOptions={{
             headerShown: false,
             tabBarStyle: wide
@@ -29,8 +30,8 @@ export default function GameLayout() {
                   paddingTop: 4,
                 },
             tabBarActiveTintColor: colors.coralDeep,
-            tabBarInactiveTintColor: "#B29580",
-            tabBarLabelStyle: { fontFamily: type.body, fontSize: 12 },
+            tabBarInactiveTintColor: colors.inkSoft,
+            tabBarLabelStyle: { fontFamily: type.body, fontSize: 13 },
           }}
         >
           <Tabs.Screen
