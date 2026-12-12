@@ -3,7 +3,7 @@ import { sanitizeState, type GameState, type Pose } from "@/game/logic";
 
 /**
  * A save code is the collection written out as one line of letters and
- * digits. The player copies it somewhere safe, or pastes it into Snugglebox
+ * digits. The player copies it somewhere safe, or pastes it into FuzPalz
  * on another device, and the pals come back. Nothing is sent anywhere.
  *
  * Shape: SNUG1.<payload>.<check>. The check catches a code that was cut short
@@ -172,6 +172,6 @@ export function decodeSave(input: string): DecodedSave {
 
 export function saveCodeProblem(reason: "empty" | "not-a-code" | "damaged"): string {
   if (reason === "empty") return "Paste a save code first.";
-  if (reason === "not-a-code") return "That doesn't look like a Snugglebox save code.";
+  if (reason === "not-a-code") return "That doesn't look like a FuzPalz save code.";
   return "Part of that code is missing or changed. Copy the whole code and try again.";
 }

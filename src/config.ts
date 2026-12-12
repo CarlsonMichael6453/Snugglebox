@@ -2,7 +2,7 @@
  * Working title. Alternate name: "Boxie Buddies".
  * Change this one constant to rename the game in the interface.
  */
-export const GAME_NAME = "Snugglebox";
+export const GAME_NAME = "FuzPalz";
 
 export const GAME_TAGLINE = "A little box. A new friend.";
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   BOX_COST,
   DAILY_GIFT,
+  GAME_NAME,
   DUPE_STARDUST,
   FREE_BOX_COOLDOWN_MS,
   MOCHI_COLOR_PITY,
@@ -443,7 +444,14 @@ const html = readFileSync(new URL("../../public/index.html", import.meta.url), "
 const manifest = readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8");
 assert.ok(html.includes(palsPhrase), "the page description should match the pal count");
 assert.equal(html.includes("29 cuddly"), false);
+assert.equal(GAME_NAME, "FuzPalz");
+assert.ok(html.includes('content="FuzPalz"'), "the page title tags should use the app name");
+assert.ok(html.includes("FuzPalz needs JavaScript"));
+assert.ok(html.includes('href="/Snugglebox/manifest.json"'), "the Pages path stays /Snugglebox");
 assert.ok(manifest.includes(palsPhrase));
+assert.ok(manifest.includes('"name": "FuzPalz"'));
+assert.ok(manifest.includes('"short_name": "FuzPalz"'));
+assert.ok(manifest.includes('"/Snugglebox/"'));
 
 for (const box of BOXES) {
   const sum = box.rates.reduce((total, rate) => total + rate.chance, 0);

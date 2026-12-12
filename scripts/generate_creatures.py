@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Snugglebox sticker set.
+"""Draw the FuzPalz sticker set.
 
 The original 512px webp pack was not present in this environment, so this
 script draws a matching folder layout:

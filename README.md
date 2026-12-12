@@ -1,4 +1,4 @@
-# Snugglebox
+# FuzPalz
 
 A small mystery-box game. Tap a box, meet a squishy friend, and fill a creature dex. Everything stays on the device: there is no account, no backend, and nothing to buy with real money.
 

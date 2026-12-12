@@ -75,8 +75,8 @@ assert.deepEqual(sanitizeFeedbackPrefs({ v: 1, silenced: "yes", lastShownAt: "4"
   lastShownAt: null,
 });
 
-assert.equal(feedbackSubject("feedback"), "Snugglebox feedback");
-assert.equal(feedbackSubject("bug"), "Snugglebox bug report");
+assert.equal(feedbackSubject("feedback"), "FuzPalz feedback");
+assert.equal(feedbackSubject("bug"), "FuzPalz bug report");
 assert.equal(optionalEmailError(""), null);
 assert.equal(optionalEmailError("  pal@example.com "), null);
 assert.ok(optionalEmailError("not-an-email"));
@@ -137,12 +137,12 @@ assert.match(down, /Reply-to: \(none\)/);
 
 const url = buildMailto(FEEDBACK_EMAIL, feedbackSubject("feedback"), body);
 assert.ok(url.startsWith(`mailto:${FEEDBACK_EMAIL}?subject=`));
-assert.ok(url.includes(encodeURIComponent("Snugglebox feedback")));
+assert.ok(url.includes(encodeURIComponent("FuzPalz feedback")));
 assert.ok(url.includes(encodeURIComponent("Rating: Thumbs up")));
 assert.ok(url.includes(encodeURIComponent("Reply-to: pal@example.com")));
 assert.equal(url.includes("feedback@somewhere-else.com"), false);
 
 const bugUrl = buildMailto(FEEDBACK_EMAIL, feedbackSubject("bug"), body);
-assert.ok(bugUrl.includes(encodeURIComponent("Snugglebox bug report")));
+assert.ok(bugUrl.includes(encodeURIComponent("FuzPalz bug report")));
 
 console.log("player feedback ok");
