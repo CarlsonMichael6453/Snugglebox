@@ -55,7 +55,7 @@ export function BoxHome() {
       {game.saveError ? <Text style={[styles.banner, { fontFamily: type.body }]}>{game.saveError}</Text> : null}
       <Pressable accessibilityRole="button" onPress={() => game.setOverlay({ kind: "rates" })} style={styles.pityCard}>
         <View style={styles.pityLabelRow}>
-          <Text style={[styles.pityLabel, { fontFamily: type.body }]}>Epic pity</Text>
+          <Text style={[styles.pityLabel, { fontFamily: type.body }]}>Guaranteed Epic</Text>
           <Text style={[styles.pityCount, { fontFamily: type.strong }]}>
             {game.state.pity}/{PITY_THRESHOLD}
           </Text>
@@ -64,7 +64,9 @@ export function BoxHome() {
           <View style={[styles.fill, { width: `${pityRatio * 100}%` }]} />
         </View>
         <Text style={[styles.pityHint, { fontFamily: type.body }]}>
-          {game.state.pity >= PITY_THRESHOLD - 5 ? "The box is humming." : "An Epic is promised if the sparkle runs out."}
+          {game.state.pity >= PITY_THRESHOLD - 1
+            ? "Your next box holds an Epic or Legendary!"
+            : `Find an Epic or Legendary within ${PITY_THRESHOLD} opens. Either one resets the counter.`}
         </Text>
       </Pressable>
 
