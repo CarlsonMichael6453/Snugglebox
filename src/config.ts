@@ -40,7 +40,7 @@ export const FREE_BOX_COOLDOWN_MS = 4 * 60 * 60 * 1000;
  * Display name of the rare sparkle finish. Swap this one string when the
  * name is chosen; the 5% roll and the album rules stay put.
  */
-export const SPECIAL_VARIANT_NAME = "Glimmer";
+export const SPECIAL_VARIANT_NAME = "Dreamy";
 
 /** Chance a pull is also the sparkle finish. It never counts toward the album. */
 export const GLIMMER_CHANCE = 0.05;

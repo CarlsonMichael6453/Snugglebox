@@ -10,6 +10,7 @@ export function PalArt({
   colorId,
   variantArt,
   glimmer = false,
+  dreamyFrame = "card",
   locked = false,
   accessoryId,
   style,
@@ -19,6 +20,8 @@ export function PalArt({
   colorId?: string;
   variantArt?: string;
   glimmer?: boolean;
+  /** Cards use the cloud painting. The couch uses a round glow. */
+  dreamyFrame?: "card" | "glow";
   locked?: boolean;
   accessoryId?: string;
   style?: StyleProp<ViewStyle>;
@@ -35,7 +38,13 @@ export function PalArt({
   );
   return (
     <View style={style}>
-      {glimmer && !locked ? <GlimmerAura style={styles.fill}>{art}</GlimmerAura> : art}
+      {glimmer && !locked ? (
+        <GlimmerAura frame={dreamyFrame} style={styles.fill}>
+          {art}
+        </GlimmerAura>
+      ) : (
+        art
+      )}
       {!locked && accessoryId ? <AccessoryOverlay id={accessoryId} /> : null}
     </View>
   );

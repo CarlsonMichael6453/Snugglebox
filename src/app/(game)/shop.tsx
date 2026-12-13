@@ -12,5 +12,5 @@ export default function ShopScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: "rgba(255, 243, 228, 0.9)" },
 });

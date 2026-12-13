@@ -54,6 +54,7 @@ export function ShelfPane() {
         {look.decor}
         <RoomWindow look={look} />
         <View style={[styles.rug, { backgroundColor: look.rug, borderColor: look.line }]} />
+        <View pointerEvents="none" style={[styles.couchShadow, { backgroundColor: look.line }]} />
         <View style={styles.couch}>
           <View style={[styles.backrest, { backgroundColor: look.couch, borderColor: look.line }]}>
             {look.frame === "snow" ? (
@@ -70,12 +71,14 @@ export function ShelfPane() {
                 <View style={[styles.plaid, { backgroundColor: "#FFE08A", top: 38 }]} />
               </>
             ) : null}
+            <View pointerEvents="none" style={styles.backShine} />
             <View style={[styles.pillow, { backgroundColor: look.pillow, left: 22 }]} />
             <View style={[styles.pillow, { backgroundColor: look.accent, right: 22 }]} />
           </View>
           <View style={styles.seatRow}>
             <View style={[styles.arm, { backgroundColor: look.couch, borderColor: look.line }]} />
             <View style={[styles.seat, { backgroundColor: look.cushion, borderColor: look.line }]}>
+              <View pointerEvents="none" style={styles.cushionShine} />
               {game.state.shelf.length === 0 ? (
                 <Text style={[styles.empty, { fontFamily: type.body, color: look.ink }]}>The couch is waiting for someone.</Text>
               ) : (
@@ -150,6 +153,7 @@ export function ShelfPane() {
                   pose={pose}
                   variantArt={sitting && !sitting.classic ? sitting.art : undefined}
                   glimmer={glimmerVisible(game.state, sitting ? glimmerKeyFor(creature.id, sitting.id) : glimmerKeyFor(creature.id))}
+                  dreamyFrame="glow"
                   accessoryId={game.state.accessories[creature.id]}
                   style={styles.pickArt}
                 />
@@ -243,7 +247,7 @@ function ShelfPal({
     >
       <View style={styles.contact} />
       <Animated.View style={{ transform: [{ translateY: y }, { scaleY: squish }] }}>
-        <PalArt creatureId={creatureId} pose={pose} variantArt={variantArt} glimmer={glimmer} accessoryId={accessoryId} style={styles.palArt} />
+        <PalArt creatureId={creatureId} pose={pose} variantArt={variantArt} glimmer={glimmer} dreamyFrame="glow" accessoryId={accessoryId} style={styles.palArt} />
       </Animated.View>
       {burst > 0 ? <Hearts key={burst} /> : null}
     </Pressable>
@@ -597,7 +601,44 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: "#E9899A",
   },
-  couch: { marginTop: 86, paddingHorizontal: 10, paddingBottom: 16 },
+  couchShadow: {
+    position: "absolute",
+    bottom: 10,
+    alignSelf: "center",
+    width: "84%",
+    height: 28,
+    borderRadius: 20,
+    opacity: 0.16,
+  },
+  couch: {
+    marginTop: 78,
+    paddingHorizontal: 10,
+    paddingBottom: 18,
+    shadowColor: "#6B3A2A",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  backShine: {
+    position: "absolute",
+    top: 6,
+    left: 16,
+    right: 16,
+    height: 12,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.38)",
+  },
+  cushionShine: {
+    position: "absolute",
+    top: 0,
+    left: 8,
+    right: 8,
+    height: 14,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.42)",
+  },
   backrest: {
     height: 54,
     borderTopLeftRadius: 22,

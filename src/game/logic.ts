@@ -11,6 +11,7 @@ import {
   SNUGGLES_PER_DAY,
   SNUGGLE_DUST,
   SPARKLE_DUST,
+  SPECIAL_VARIANT_NAME,
   STARTING_STARDUST,
   type Tier,
 } from "@/config";
@@ -945,7 +946,7 @@ function headlineFor(input: {
   if (input.isNewCreature) return "New friend!";
   if (input.mochi && input.isNewColor) return "New color!";
   if (input.isNewVariant) return "New flavor!";
-  if (input.isNewGlimmer) return "Glimmer!";
+  if (input.isNewGlimmer) return `${SPECIAL_VARIANT_NAME}!`;
   if (input.isNewPose) return "New look!";
   if (input.pityTriggered) return "Pity sparkle";
   return "Already snuggled";

@@ -12,5 +12,5 @@ export default function ShelfScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: "rgba(255, 236, 242, 0.9)" },
 });

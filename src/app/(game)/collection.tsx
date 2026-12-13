@@ -16,5 +16,5 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: "rgba(244, 236, 255, 0.9)" },
 });

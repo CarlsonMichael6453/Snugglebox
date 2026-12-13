@@ -8,7 +8,6 @@ import { flavorCount, glimmerKeyFor, palHasGlimmer } from "@/game/collectibles";
 import { HIDDEN_PAL_NAME, albumStats, glimmerVisible, type GameState } from "@/game/logic";
 import { GlimmerBadge } from "@/components/GlimmerAura";
 import { PalArt } from "@/components/PalArt";
-import { PalsTitle } from "@/components/PalsTitle";
 import { useGame, useType } from "@/state/GameContext";
 import { chocolate, colors, sticker, tierStyle } from "@/theme";
 
@@ -38,11 +37,9 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
       showsVerticalScrollIndicator={false}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width - 32)}
     >
-      {game.state.playerName ? (
-        <View accessibilityRole="header" accessibilityLabel={`${game.state.playerName}'s Pals`}>
-          <PalsTitle name={game.state.playerName} variant="screen" />
-        </View>
-      ) : null}
+      <Text accessibilityRole="header" style={[styles.screenTitle, { fontFamily: type.display }]}>
+        My Pals
+      </Text>
       <View style={styles.summary}>
         <Text style={[styles.summaryTitle, { fontFamily: type.display }]}>
           {stats.discovered}/{stats.creatureTotal} friends
@@ -149,7 +146,7 @@ export function CollectionPane({ showHeader = true }: { showHeader?: boolean }) 
                   glimmer={sparkling}
                   locked={!found}
                   accessoryId={game.state.accessories[creature.id]}
-                  style={styles.art}
+                  style={sparkling ? styles.artFill : styles.art}
                 />
                 {sparkling ? (
                   <View style={styles.glimmerCorner}>
@@ -236,6 +233,7 @@ function shownFlavor(state: GameState, creatureId: string) {
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 28 },
+  screenTitle: { color: chocolate, fontSize: 32, textAlign: "center", marginBottom: 8 },
   summary: {
     backgroundColor: colors.card,
     borderRadius: 22,
@@ -299,6 +297,7 @@ const styles = StyleSheet.create({
   },
   mysteryMark: { color: chocolate, fontSize: 14, marginTop: -1 },
   art: { width: "86%", height: "86%" },
+  artFill: { width: "100%", height: "100%" },
   cellName: { color: colors.ink, fontSize: 12, marginTop: 6 },
   pips: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
   pip: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#E4D3C2" },

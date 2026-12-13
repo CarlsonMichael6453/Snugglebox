@@ -130,27 +130,37 @@ function RevealCard() {
         <View style={[styles.badge, { backgroundColor: style.bg }]}>
           <Text style={[styles.badgeText, { color: style.fg, fontFamily: type.strong }]}>{TIER_LABEL[card.tier]}</Text>
         </View>
-        <LinearGradient
-          colors={["#FFF8F4", style.glow, "#F6E8FF"]}
-          style={[styles.glowWell, { width: artSize, height: artSize }]}
-        >
+        {card.glimmer ? (
           <PalArt
             creatureId={card.creatureId}
             pose={card.pose}
             colorId={card.mochiColorId}
             variantArt={flavorArt}
-            glimmer={card.glimmer}
+            glimmer
             accessoryId={game.state.accessories[card.creatureId]}
-            style={styles.revealArtFill}
+            style={{ width: artSize, height: artSize, borderRadius: 24 }}
           />
-        </LinearGradient>
+        ) : (
+          <LinearGradient
+            colors={["#FFF8F4", style.glow, "#F6E8FF"]}
+            style={[styles.glowWell, { width: artSize, height: artSize }]}
+          >
+            <PalArt
+              creatureId={card.creatureId}
+              pose={card.pose}
+              colorId={card.mochiColorId}
+              variantArt={flavorArt}
+              accessoryId={game.state.accessories[card.creatureId]}
+              style={styles.revealArtFill}
+            />
+          </LinearGradient>
+        )}
         {card.glimmer ? <GlimmerBadge /> : null}
         <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
-        {flavorLabel ? <Text style={[styles.colorName, { fontFamily: type.strong }]}>{flavorLabel}{color?.rare ? "  ✦" : ""}</Text> : null}
-        <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
-        <Text style={[styles.look, { fontFamily: type.body }]}>
-          {flavorLabel ? flavorLabel : `Look ${card.pose} of 2`}
+        <Text style={[flavorLabel ? styles.colorName : styles.look, { fontFamily: flavorLabel ? type.strong : type.body }]}>
+          {flavorLabel ? `${flavorLabel}${color?.rare ? "  ✦" : ""}` : `Look ${card.pose} of 2`}
         </Text>
+        <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
         <View style={[styles.banner, { backgroundColor: duplicate ? "#FFF4D2" : "#E7F2E6" }]}>
           <Text style={[styles.bannerText, { fontFamily: type.strong, color: duplicate ? "#8A5A00" : "#3E6B4A" }]}>
             {card.headline}   ✦ +{card.stardustGained}
@@ -239,6 +249,7 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
   const creature = creatureById(creatureId);
   const progress = game.state.creatures[creatureId];
   const [pose, setPose] = useState<Pose>(progress?.poses.includes(1) ? 1 : 2);
+  const [mochiPick, setMochiPick] = useState<string | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const squish = useRef(new Animated.Value(1)).current;
@@ -248,7 +259,14 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
   const focused = flavors.find((item) => item.id === game.state.focus[creature.id] && (game.state.variants[creature.id]?.[item.id] ?? 0) > 0)
     ?? flavors.find((item) => (game.state.variants[creature.id]?.[item.id] ?? 0) > 0);
   const flavorArt = focused && !focused.classic ? focused.art : undefined;
-  const sparkKey = focused ? glimmerKeyFor(creature.id, focused.id) : glimmerKeyFor(creature.id);
+  const mochiColorId = creature.id === "mochi-bun"
+    ? mochiPick ?? MOCHI_COLORS.find((color) => (game.state.mochiColors[color.id] ?? 0) > 0)?.id
+    : undefined;
+  const sparkKey = mochiColorId
+    ? glimmerKeyFor(creature.id, undefined, mochiColorId)
+    : focused
+      ? glimmerKeyFor(creature.id, focused.id)
+      : glimmerKeyFor(creature.id);
   const sparkling = glimmerVisible(game.state, sparkKey);
   const palette = tierStyle[creature.tier];
   const left = snugglesLeft(game.state, game.now);
@@ -263,56 +281,81 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
     ]).start();
   };
 
+  const wearables = [...ACCESSORIES, ...SHOP_ACCESSORIES]
+    .map((item) => {
+      const unlocked = isShopAccessory(item.id)
+        ? game.state.cosmetics.includes(item.id)
+        : accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
+      const wearing = game.state.accessories[creature.id] === item.id;
+      const lockedLabel = "hearts" in item ? `${item.hearts} hearts` : "Shop";
+      return { item, unlocked, wearing, lockedLabel };
+    })
+    .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
+
   return (
     <Scrim onClose={() => game.setOverlay(null)}>
       <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheet}>
-        <View style={[styles.badge, { backgroundColor: palette.bg, alignSelf: "flex-start" }]}>
-          <Text style={[styles.badgeText, { color: palette.fg, fontFamily: type.strong }]}>{TIER_LABEL[creature.tier]}</Text>
-        </View>
         <Animated.View style={{ transform: [{ scale: squish }], alignSelf: "center" }}>
-          <LinearGradient colors={["#FFF8F4", palette.glow, "#F6E8FF"]} style={styles.detailGlow}>
+          {sparkling ? (
             <PalArt
               creatureId={creature.id}
               pose={pose}
+              colorId={mochiColorId}
               variantArt={flavorArt}
-              glimmer={sparkling}
+              glimmer
               locked={!owned && !focused}
               accessoryId={game.state.accessories[creature.id]}
-              style={styles.detailArt}
+              style={styles.detailGlow}
             />
-            {sparkling ? <GlimmerBadge /> : null}
-          </LinearGradient>
+          ) : (
+            <LinearGradient colors={["#FFF8F4", palette.glow, "#F6E8FF"]} style={styles.detailGlow}>
+              <PalArt
+                creatureId={creature.id}
+                pose={pose}
+                colorId={mochiColorId}
+                variantArt={flavorArt}
+                locked={!owned && !focused}
+                accessoryId={game.state.accessories[creature.id]}
+                style={styles.detailArt}
+              />
+            </LinearGradient>
+          )}
         </Animated.View>
-        <View style={styles.hearts}>
-          {ACCESSORIES.map((item) => (
-            <CuteIcon key={item.id} name="heart" size={22} color={(game.state.bonds[creature.id] ?? 0) >= item.hearts ? "#E15B7A" : "#E4D3C2"} />
-          ))}
+        {sparkling ? <GlimmerBadge /> : null}
+        <View style={[styles.badge, { backgroundColor: palette.bg, alignSelf: "center", marginTop: 8 }]}>
+          <Text style={[styles.badgeText, { color: palette.fg, fontFamily: type.strong }]}>{TIER_LABEL[creature.tier]}</Text>
         </View>
-        <View style={styles.accessoryRow}>
-          {[...ACCESSORIES, ...SHOP_ACCESSORIES].map((item) => {
-            const unlocked = isShopAccessory(item.id)
-              ? game.state.cosmetics.includes(item.id)
-              : accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
-            const wearing = game.state.accessories[creature.id] === item.id;
-            const lockedLabel = "hearts" in item ? `${item.hearts} hearts` : "In the Shop";
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={unlocked ? `${wearing ? "Take off" : "Wear"} ${item.name}` : `${item.name}, ${lockedLabel}`}
-                disabled={!unlocked}
-                onPress={() => game.equipAccessory(creature.id, wearing ? null : item.id)}
-                style={[styles.accessory, wearing && styles.accessoryOn, !unlocked && styles.accessoryLocked]}
-              >
-                <Text style={[styles.accessoryName, { fontFamily: type.strong }]}>{item.name}</Text>
-                <Text style={[styles.accessoryMeta, { fontFamily: type.body }]}>
-                  {unlocked ? (wearing ? "Wearing" : "Wear") : lockedLabel}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature.name}</Text>
         <FlavorRow creatureId={creature.id} />
+        {creature.id === "mochi-bun" ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.accessoryStrip}>
+            {MOCHI_COLORS.map((color) => {
+              const count = game.state.mochiColors[color.id] ?? 0;
+              const on = mochiColorId === color.id;
+              return (
+                <Pressable
+                  key={color.id}
+                  accessibilityRole="button"
+                  disabled={count === 0}
+                  onPress={() => setMochiPick(color.id)}
+                  style={[styles.accessoryChip, on && styles.accessoryOn, count === 0 && styles.accessoryLocked]}
+                >
+                  <Text numberOfLines={1} style={[styles.accessoryName, { fontFamily: type.strong }]}>{color.name}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        {mochiColorId && game.state.glimmers.includes(glimmerKeyFor(creature.id, undefined, mochiColorId)) ? (
+          <View style={styles.poseRow}>
+            <Pressable accessibilityRole="button" onPress={() => game.showRegular(sparkKey, false)} style={[styles.poseButton, sparkling && styles.poseButtonOn]}>
+              <Text style={[styles.poseText, { fontFamily: type.body }]}>✨ {SPECIAL_VARIANT_NAME}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => game.showRegular(sparkKey, true)} style={[styles.poseButton, !sparkling && styles.poseButtonOn]}>
+              <Text style={[styles.poseText, { fontFamily: type.body }]}>Regular</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.poseRow}>
           {([1, 2] as Pose[]).map((look) => (
             <Pressable
@@ -332,21 +375,8 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
             </Pressable>
           ))}
         </View>
-        <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature.name}</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>{creature.description}</Text>
         <Text style={[styles.look, { fontFamily: type.body }]}>Found {progress.pulls} {progress.pulls === 1 ? "time" : "times"}</Text>
-        {creature.id === "mochi-bun" ? (
-          <View style={styles.colorWrap}>
-            {MOCHI_COLORS.map((color) => {
-              const count = game.state.mochiColors[color.id] ?? 0;
-              return (
-                <View key={color.id} style={styles.mini}>
-                  <CreatureArt colorId={color.id} locked={count === 0} style={styles.miniArt} />
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Snuggle ${creature.name}`}
@@ -355,6 +385,11 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
         >
           <Text style={[styles.snuggleText, { fontFamily: type.display }]}>♥  Snuggle</Text>
         </Pressable>
+        <View style={styles.hearts}>
+          {ACCESSORIES.map((item) => (
+            <CuteIcon key={item.id} name="heart" size={18} color={(game.state.bonds[creature.id] ?? 0) >= item.hearts ? "#E15B7A" : "#E4D3C2"} />
+          ))}
+        </View>
         <Text style={[styles.snuggleNote, { fontFamily: type.body }]}>
           {thanks ??
             (left > 0
@@ -362,6 +397,23 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
               : "Snuggles are always free. The stardust comes back tomorrow.")}
           {thanks && left > 0 ? `  ${left} more with stardust today.` : ""}
         </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.accessoryStrip}>
+          {wearables.map(({ item, unlocked, wearing, lockedLabel }) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityLabel={unlocked ? `${wearing ? "Take off" : "Wear"} ${item.name}` : `${item.name}, ${lockedLabel}`}
+              disabled={!unlocked}
+              onPress={() => game.equipAccessory(creature.id, wearing ? null : item.id)}
+              style={[styles.accessoryChip, wearing && styles.accessoryOn, !unlocked && styles.accessoryLocked]}
+            >
+              <Text numberOfLines={1} style={[styles.accessoryName, { fontFamily: type.strong }]}>{item.name}</Text>
+              <Text style={[styles.accessoryMeta, { fontFamily: type.body }]}>
+                {unlocked ? (wearing ? "Wearing" : "Wear") : lockedLabel}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Share this friend"
@@ -372,7 +424,9 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
               pose,
               tier: creature.tier,
               name: creature.name,
-              look: `Look ${pose} of 2`,
+              look: sparkling ? `✨ ${SPECIAL_VARIANT_NAME}` : focused ? focused.name : `Look ${pose} of 2`,
+              variantArt: flavorArt,
+              glimmer: sparkling,
               owner: game.state.playerName,
               accessoryId: game.state.accessories[creature.id],
             }).then((result) => setShareNote(shareCardNote(result)));
@@ -623,6 +677,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     alignItems: "center",
   },
+  accessoryStrip: { gap: 8, paddingVertical: 8, paddingRight: 8 },
+  accessoryChip: {
+    width: 108,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: "#E4CDB8",
+    backgroundColor: "#FFF6EE",
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
   accessoryOn: { borderColor: chocolate, backgroundColor: "#F8D0D8" },
   accessoryLocked: { opacity: 0.45 },
   accessoryName: { color: colors.ink, fontSize: 13 },
@@ -648,6 +713,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: "center",
     marginTop: 12,
+    overflow: "hidden",
+    borderTopWidth: 3,
+    borderTopColor: "rgba(255,255,255,0.45)",
   },
   primaryText: { color: "#FFFCF8", fontSize: 18 },
   ctaOff: { opacity: 0.55 },
@@ -683,6 +751,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#F8D0D8",
     marginTop: 14,
+    overflow: "hidden",
+    borderTopWidth: 3,
+    borderTopColor: "rgba(255,255,255,0.65)",
   },
   snuggleText: { color: colors.coralDeep, fontSize: 18 },
   snuggleNote: { color: colors.inkSoft, fontSize: 13, textAlign: "center", marginTop: 6 },

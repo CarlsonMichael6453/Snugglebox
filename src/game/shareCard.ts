@@ -1,6 +1,6 @@
 import { Image, Platform, type ImageSourcePropType } from "react-native";
 import { GAME_NAME, TIER_LABEL, type Tier } from "@/config";
-import { creatureArt, mochiArt } from "@/data/images";
+import { creatureArt, dreamyBackdrop, mochiArt } from "@/data/images";
 import type { Pose } from "@/game/logic";
 import { shareText } from "@/game/share";
 import { GAME_URL } from "@/config";
@@ -138,13 +138,34 @@ async function drawCard(input: PalCardInput): Promise<HTMLCanvasElement | null> 
       const y = 140;
       const cx = x + size / 2;
       const cy = y + size / 2;
-      const glow = ctx.createRadialGradient(cx, cy, 30, cx, cy, size * 0.48);
-      glow.addColorStop(0, palette.bg);
-      glow.addColorStop(1, "rgba(255, 248, 244, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
-      ctx.fill();
+      if (input.glimmer) {
+        const backdropUri = assetUri(dreamyBackdrop);
+        const backdrop = backdropUri ? await loadImage(backdropUri) : null;
+        if (backdrop) {
+          ctx.save();
+          roundRect(ctx, x + 8, y + 8, size - 16, size - 16, 36);
+          ctx.clip();
+          ctx.drawImage(backdrop, x, y, size, size);
+          ctx.restore();
+          const rim = ctx.createLinearGradient(x, y, x + size, y + size);
+          rim.addColorStop(0, "#FFE27A");
+          rim.addColorStop(0.35, "#FFB6D9");
+          rim.addColorStop(0.7, "#B7F0FF");
+          rim.addColorStop(1, "#D4FFB0");
+          ctx.strokeStyle = rim;
+          ctx.lineWidth = 8;
+          roundRect(ctx, x + 8, y + 8, size - 16, size - 16, 36);
+          ctx.stroke();
+        }
+      } else {
+        const glow = ctx.createRadialGradient(cx, cy, 30, cx, cy, size * 0.48);
+        glow.addColorStop(0, palette.bg);
+        glow.addColorStop(1, "rgba(255, 248, 244, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.drawImage(image, x, y, size, size);
     }
   }

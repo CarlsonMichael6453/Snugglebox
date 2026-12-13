@@ -171,3 +171,6 @@ export const mochiArt: Record<string, ImageSourcePropType> = {
   "taro": require("../../assets/creatures/mochi-colors/taro-mochi.webp"),
   "vanilla": require("../../assets/creatures/mochi-colors/vanilla-mochi.webp"),
 };
+
+/** Cotton-candy clouds behind a Dreamy plush on cards, reveals, and the dex. */
+export const dreamyBackdrop = require("../../assets/dreamy-backdrop.webp");

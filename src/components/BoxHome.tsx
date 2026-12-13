@@ -307,7 +307,7 @@ function Squish({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: "rgba(255, 246, 236, 0.88)" },
   wide: { flex: 1 },
   wideRow: { flex: 1, flexDirection: "row" },
   wideBox: { flex: 1.15, minWidth: 0 },

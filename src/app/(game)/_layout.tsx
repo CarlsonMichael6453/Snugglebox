@@ -2,8 +2,6 @@ import { Tabs } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CuteIcon } from "@/components/CuteIcon";
-import { PalsTitle } from "@/components/PalsTitle";
-import { palsTitle } from "@/game/logic";
 import { useGame, useType } from "@/state/GameContext";
 import { chocolate, colors, useWide } from "@/theme";
 
@@ -11,8 +9,8 @@ export default function GameLayout() {
   const wide = useWide();
   const insets = useSafeAreaInsets();
   const type = useType();
-  const { state, tap } = useGame();
-  const pals = state.playerName ? palsTitle(state.playerName) : "Your Pals";
+  const { tap } = useGame();
+  const pals = "Pals";
 
   return (
     <View style={styles.desk}>
@@ -62,7 +60,6 @@ export default function GameLayout() {
               title: pals,
               href: wide ? null : undefined,
               tabBarAccessibilityLabel: pals,
-              tabBarLabel: () => (state.playerName ? <PalsTitle name={state.playerName} variant="tab" /> : pals),
               tabBarIcon: ({ color }) => <CuteIcon name="paw" size={26} color={typeof color === "string" ? color : chocolate} />,
             }}
           />
