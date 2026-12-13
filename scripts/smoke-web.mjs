@@ -98,6 +98,19 @@ try {
   const reveal = await page.locator("body").innerText();
   check("reveal card shows a headline and stardust", /✦ \+\d+/.test(reveal));
   await shot(page, "reveal");
+  const share = page.getByRole("button", { name: "Share this friend" });
+  const sweet = page.getByText("Sweet", { exact: true });
+  for (const [width, height] of [[667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const reward = page.getByText(/✦ \+\d+$/).last();
+    await reward.scrollIntoViewIfNeeded();
+    const [award, close, link] = await Promise.all([reward.boundingBox(), sweet.boundingBox(), share.boundingBox()]);
+    check(
+      `landscape reveal fits at ${width} × ${height}`,
+      award && close && link && award.y >= 0 && award.y + award.height <= close.y && link.y + link.height <= height,
+    );
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByText("Sweet", { exact: true }).click();
 
   // 3. Tapping the box mid-animation skips straight to the friend.
@@ -113,7 +126,9 @@ try {
   const rates = await page.locator("body").innerText();
   check("rates explain the pity rule", rates.includes("promised at least once every 20 opens"));
   check("rates explain the Mochi color promise", rates.includes("bakes a new color"));
-  check("rates show the new duplicate payouts", rates.includes("Common duplicate · ✦ 25"));
+  for (const [tier, amount] of Object.entries({ Common: 6, Rare: 16, Epic: 42, Legendary: 110 })) {
+    check(`rates show the ${tier} duplicate payout`, rates.includes(`${tier} duplicate · ✦ ${amount}`));
+  }
   await shot(page, "rates");
   await page.getByText("Got it", { exact: true }).click();
 

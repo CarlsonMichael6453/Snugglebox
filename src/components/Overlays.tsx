@@ -102,7 +102,7 @@ function RevealCard() {
   const duplicate = !card.isNewCreature && !card.isNewPose && !card.isNewColor;
   const terms = openTerms(game.state, game.now);
   const affordable = terms.ok;
-  // Short screens get a smaller picture, so the buttons never fall off the bottom.
+  // Keep the actions outside the scroll area, even after rotation or text scaling.
   const artSize = Math.round(Math.max(110, Math.min(220, height - 350)));
 
   const share = () => {
@@ -127,45 +127,47 @@ function RevealCard() {
   return (
     <View style={styles.scrim}>
       <View style={[styles.reveal, { borderColor: style.glow }]}>
-        <View style={[styles.badge, { backgroundColor: style.bg }]}>
-          <Text style={[styles.badgeText, { color: style.fg, fontFamily: type.strong }]}>{TIER_LABEL[card.tier]}</Text>
-        </View>
-        {card.glimmer ? (
-          <PalArt
-            creatureId={card.creatureId}
-            pose={card.pose}
-            colorId={card.mochiColorId}
-            variantArt={flavorArt}
-            glimmer
-            accessoryId={game.state.accessories[card.creatureId]}
-            style={{ width: artSize, height: artSize, borderRadius: 24 }}
-          />
-        ) : (
-          <LinearGradient
-            colors={["#FFF8F4", style.glow, "#F6E8FF"]}
-            style={[styles.glowWell, { width: artSize, height: artSize }]}
-          >
+        <ScrollView style={styles.revealScroll} contentContainerStyle={styles.revealContent}>
+          <View style={[styles.badge, { backgroundColor: style.bg }]}>
+            <Text style={[styles.badgeText, { color: style.fg, fontFamily: type.strong }]}>{TIER_LABEL[card.tier]}</Text>
+          </View>
+          {card.glimmer ? (
             <PalArt
               creatureId={card.creatureId}
               pose={card.pose}
               colorId={card.mochiColorId}
               variantArt={flavorArt}
+              glimmer
               accessoryId={game.state.accessories[card.creatureId]}
-              style={styles.revealArtFill}
+              style={{ width: artSize, height: artSize, borderRadius: 24 }}
             />
-          </LinearGradient>
-        )}
-        {card.glimmer ? <GlimmerBadge /> : null}
-        <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
-        <Text style={[flavorLabel ? styles.colorName : styles.look, { fontFamily: flavorLabel ? type.strong : type.body }]}>
-          {flavorLabel ? `${flavorLabel}${color?.rare ? "  ✦" : ""}` : `Look ${card.pose} of 2`}
-        </Text>
-        <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
-        <View style={[styles.banner, { backgroundColor: duplicate ? "#FFF4D2" : "#E7F2E6" }]}>
-          <Text style={[styles.bannerText, { fontFamily: type.strong, color: duplicate ? "#8A5A00" : "#3E6B4A" }]}>
-            {card.headline}   ✦ +{card.stardustGained}
+          ) : (
+            <LinearGradient
+              colors={["#FFF8F4", style.glow, "#F6E8FF"]}
+              style={[styles.glowWell, { width: artSize, height: artSize }]}
+            >
+              <PalArt
+                creatureId={card.creatureId}
+                pose={card.pose}
+                colorId={card.mochiColorId}
+                variantArt={flavorArt}
+                accessoryId={game.state.accessories[card.creatureId]}
+                style={styles.revealArtFill}
+              />
+            </LinearGradient>
+          )}
+          {card.glimmer ? <GlimmerBadge /> : null}
+          <Text style={[styles.revealName, { fontFamily: type.display }]}>{creature?.name}</Text>
+          <Text style={[flavorLabel ? styles.colorName : styles.look, { fontFamily: flavorLabel ? type.strong : type.body }]}>
+            {flavorLabel ? `${flavorLabel}${color?.rare ? "  ✦" : ""}` : `Look ${card.pose} of 2`}
           </Text>
-        </View>
+          <Text style={[styles.description, { fontFamily: type.body }]}>{creature?.description}</Text>
+          <View style={[styles.banner, { backgroundColor: duplicate ? "#FFF4D2" : "#E7F2E6" }]}>
+            <Text style={[styles.bannerText, { fontFamily: type.strong, color: duplicate ? "#8A5A00" : "#3E6B4A" }]}>
+              {card.headline}   ✦ +{card.stardustGained}
+            </Text>
+          </View>
+        </ScrollView>
         <View style={styles.revealActions}>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={game.dismissReveal}>
             <Text style={[styles.secondaryText, { fontFamily: type.strong }]}>Sweet</Text>
@@ -287,7 +289,7 @@ function DetailSheet({ creatureId }: { creatureId: string }) {
         ? game.state.cosmetics.includes(item.id)
         : accessoryUnlocked(item.id, game.state.bonds[creature.id] ?? 0);
       const wearing = game.state.accessories[creature.id] === item.id;
-      const lockedLabel = "hearts" in item ? `${item.hearts} hearts` : "Shop";
+      const lockedLabel = "hearts" in item ? `${item.hearts} ${item.hearts === 1 ? "heart" : "hearts"}` : "Shop";
       return { item, unlocked, wearing, lockedLabel };
     })
     .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
@@ -617,7 +619,7 @@ function ResetSheet() {
       <View style={styles.sheet}>
         <Text style={[styles.revealName, { fontFamily: type.display }]}>Send every friend home?</Text>
         <Text style={[styles.description, { fontFamily: type.body }]}>
-          This clears your name, the collection, stardust, goals, pity, and the free-box timer. It can't be undone,
+          This clears your name, the collection, stardust, goals, Epic progress, and the free-box timer. It can't be undone,
           unless you copy your save code first.
         </Text>
         <Pressable accessibilityRole="button" style={styles.backup} onPress={() => game.setOverlay({ kind: "backup" })}>
@@ -644,7 +646,10 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   scrimHit: { ...StyleSheet.absoluteFill },
+  revealScroll: { width: "100%", flexGrow: 0, flexShrink: 1 },
+  revealContent: { alignItems: "center", paddingVertical: 2 },
   reveal: {
+    maxHeight: "100%",
     width: "100%",
     maxWidth: 420,
     backgroundColor: colors.card,
